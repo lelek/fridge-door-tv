@@ -2,3 +2,9 @@ build/
 *.apk
 *.idsig
 *.keystore
+config.json
+debug.json
+signing.env
+*.jks
+.env
+photos/
