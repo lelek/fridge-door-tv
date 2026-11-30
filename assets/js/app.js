@@ -108,10 +108,38 @@ const formatTime = date => date.toLocaleTimeString(i18n.locale, CFG.clock24
   ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
   : { hour: 'numeric', minute: '2-digit' });
 
+const inkCanvas = document.createElement('canvas').getContext('2d');
+
+function inkMargins(element) {
+  const style = getComputedStyle(element);
+  inkCanvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  inkCanvas.letterSpacing = style.letterSpacing;
+  const metrics = inkCanvas.measureText(element.textContent);
+  return { left: metrics.actualBoundingBoxLeft, right: metrics.actualBoundingBoxRight - metrics.width };
+}
+
+function alignInk(element) {
+  const { left, right } = inkMargins(element);
+  const alignment = getComputedStyle(element).textAlign;
+  element.style.marginLeft = alignment === 'left' || alignment === 'start' ? `${left}px` : '';
+  element.style.marginRight = alignment === 'right' ? `${right}px` : '';
+}
+
+function alignTimeInk() {
+  alignInk($('clock'));
+  alignInk($('date'));
+}
+
+function setText(element, text) {
+  if (element.textContent === text) return;
+  element.textContent = text;
+  alignInk(element);
+}
+
 function renderClock() {
   const now = new Date();
-  $('clock').textContent = formatTime(now).replace(/\s?[AP]M$/, '');
-  $('date').textContent = now.toLocaleDateString(i18n.locale, { weekday: 'long', day: 'numeric', month: 'long' });
+  setText($('clock'), formatTime(now).replace(/\s?[AP]M$/, ''));
+  setText($('date'), now.toLocaleDateString(i18n.locale, { weekday: 'long', day: 'numeric', month: 'long' }));
 }
 
 function dayLabel(offset) {
@@ -464,6 +492,7 @@ function setLayout(layout, mirrored) {
   document.body.classList.toggle('is-mirrored', mirrored);
   shownLayout = layout;
   shownMirrored = mirrored;
+  alignTimeInk();
   fitCards();
 }
 
@@ -535,6 +564,7 @@ function applyNight() {
   const night = isNight();
   const wasNight = document.body.classList.contains('night');
   document.body.classList.toggle('night', night);
+  if (wasNight !== night) alignTimeInk();
   $('dimmer').style.opacity = 1 - brightness(night) / 100;
   if (isAndroid) Android.keepAwake(!night || CFG.nightScreen === 'clock');
   if (wasNight && !night) showNextPhoto();
@@ -719,6 +749,7 @@ function start() {
   setLayout(CFG.layout === 'auto' ? 'split' : CFG.layout, mirroredNow());
   applyNight();
   renderClock();
+  document.fonts.ready.then(alignTimeInk);
   renderWeather(store.get('weather'));
   const cachedCalendars = store.get('ics');
   if (cachedCalendars) calendarEvents = cachedCalendars.flatMap(parseIcs);

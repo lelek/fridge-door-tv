@@ -75,7 +75,6 @@ body {
   font-weight: var(--regular);
   line-height: .92;
   letter-spacing: -.035em;
-  font-variant-numeric: tabular-nums;
 }
 .date { font-size: var(--fs-l); font-weight: var(--regular); margin-top: .6vw; line-height: 1.15; }
 .date::first-letter { text-transform: uppercase; }
