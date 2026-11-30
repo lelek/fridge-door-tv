@@ -1,66 +1,62 @@
-# tv-ambient
+# Fridge Door TV
 
-[![Build](https://github.com/zhengnanli/tv-ambient-app/actions/workflows/build.yml/badge.svg)](https://github.com/zhengnanli/tv-ambient-app/actions/workflows/build.yml)
+A family dashboard for the kitchen TV, running on Android TV / Google TV: your photos,
+a large clock, the weather forecast, a family calendar and news, on one calm screen.
+It works as an app started from the remote and as the TV's screensaver.
 
-An ambient screensaver for Android TV / Google TV: full-screen photos with the time,
-today's calendar, weather, an hourly forecast and US National Weather Service alerts.
-It replaces the built-in Ambient Mode.
+> **Status: work in progress.** The app currently behaves like the upstream project it is
+> forked from (see [Credits](#credits)). The planned changes are listed in
+> [docs/PLAN.md](docs/PLAN.md) and [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
+> Design mockups: [design/mockups](design/mockups).
 
-![Screensaver with photo, agenda, clock, weather and hourly forecast](docs/screenshot.jpg)
+## Planned features
 
-- **Photos:** Unsplash (with an access key), themed by time of day: sunrise, landscapes,
-  sunset, city lights. Without a key, Bing's photo of the day. Cached on the device.
-- **Calendar:** any published ICS feed (Outlook, Google, ...), with recurring events,
-  exceptions and Windows time zone names handled.
-- **Weather:** [Open-Meteo](https://open-meteo.com) (no key). °C by default.
-- **Alerts:** [api.weather.gov](https://www.weather.gov/documentation/services-web-api)
-  active alerts for your point, polled every 2 minutes. Warnings override night mode.
-- **Night mode:** 23:00 to 06:00, a dim clock on black.
+- Several layouts: full-screen photo, photo as a half-screen tile, or no photo.
+- Colours that adapt to the photo on screen.
+- Photos from Google Photos albums (Ambient API, QR sign-in), with a local folder as fallback.
+- Weather now and for three days ([Open-Meteo](https://open-meteo.com), no key).
+- A Google calendar through its secret iCal address.
+- News from RSS feeds.
+- Night mode with your own hours, and day and night brightness.
+- Polish and English interface.
+- Configuration from your phone on the home network, no ADB needed.
+- Updates from inside the app, downloaded from GitHub Releases.
 
-The page is a single HTML file in a WebView (`assets/index.html`). A small Java bridge
-does network requests and image caching, because the TV's WebView could not load
-remote images reliably.
-
-## Build and install
-
-Every push to `main` is built by GitHub Actions; the APK is under the run's
-**Artifacts**. Pushing a tag such as `v1.0` also publishes it as a release download.
-To build locally instead:
+## Build
 
 Needs a JDK and the Android SDK (`platforms;android-34`, `build-tools;34.0.0`) at
 `$ANDROID_HOME` or `~/Android/Sdk`. No Gradle.
 
 ```sh
-adb connect <tv-ip>:5555
-./install.sh                         # build, install, set as screensaver
-./configure.sh 40.71 -74.01 'https://example.com/calendar.ics'
-adb shell am start -n com.android.systemui/.Somnambulator   # start it now
+./build.sh          # produces fridge-door-tv.apk
 ```
 
 ### Signing
 
-Builds install over each other only when they're signed with the same key. `build.sh`
-signs with `SIGNING_KEYSTORE` / `SIGNING_PASSWORD` from the environment, or from
-`~/.config/tv-ambient/signing.env` if it exists:
+An update installs over the previous version only when both are signed with the same key.
+`build.sh` signs with `SIGNING_KEYSTORE` / `SIGNING_PASSWORD` from the environment, or from
+`~/.config/fridge-door-tv/signing.env` if it exists:
 
 ```sh
-SIGNING_KEYSTORE=/home/you/.config/tv-ambient/release.keystore
+SIGNING_KEYSTORE=/home/you/.config/fridge-door-tv/release.keystore
 SIGNING_PASSWORD=...
 ```
 
-CI reads the same key from the repository secrets `SIGNING_KEYSTORE_BASE64` (the keystore,
-base64) and `SIGNING_PASSWORD`. With neither, `build.sh` creates a throwaway
-`debug.keystore`, whose builds need `adb uninstall com.ambient.ambient` before
-installing one signed with another key.
+Keep the keystore out of the repository and keep a backup: losing it means users must
+uninstall the app before they can install a new version. Without a key, `build.sh` creates
+a throwaway `debug.keystore`. CI only checks that the project builds and never sees the key.
 
-## Settings
+## Install (current, ADB-based)
 
-Press **OK** on the remote while the screensaver is up, or open **Ambient Dashboard** from
-the Apps row and press **OK**: temperature unit, 12/24-hour clock, photo source, photo
-interval and night-mode hours. **BACK** saves. Any other button just closes the screensaver.
+```sh
+adb connect <tv-ip>:5555
+./install.sh                         # build, install, set as screensaver
+./configure.sh 52.23 21.01 'https://calendar.google.com/calendar/ical/.../basic.ics'
+adb shell am start -n com.android.systemui/.Somnambulator   # start it now
+```
 
-Everything else (Unsplash themes, defaults) is in the `DEFAULTS` block at the top of
-`assets/index.html`. Precedence: `DEFAULTS` < `config.json` < menu < `debug.json`.
+On Google TV with Android 11 or newer, connect with wireless debugging and a pairing code
+instead of port 5555.
 
 To go back to Google's Ambient Mode:
 
@@ -68,16 +64,12 @@ To go back to Google's Ambient Mode:
 adb shell settings put secure screensaver_components com.google.android.apps.tv.dreamx/.service.Backdrop
 ```
 
-## Notes
+## Credits
 
-- **TCL TVs** block screensavers from apps that are not running unless the app holds the
-  `APP_AUTO_START` app-op. `install.sh` grants it.
-- **Resolution** is 1080p. On most Google TV sets the graphics layer is capped at
-  1920x1080 and upscaled; only video reaches the panel at 4K.
-- **Testing:** push `{"demoAlerts": true}`, `{"forceNight": true}` or `{"demoEvents": true}`
-  (placeholder agenda, as in the screenshot) as `debug.json` next to `config.json`. Files
-  pushed there need `chmod 666` so the app can read them.
+Forked from [zhengnanli/tv-ambient-app](https://github.com/zhengnanli/tv-ambient-app)
+by Zhengnan Li, which provides the WebView dashboard, the ICS calendar parser, the
+screensaver service and the Gradle-free build.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT, as the upstream project. See [LICENSE](LICENSE).
