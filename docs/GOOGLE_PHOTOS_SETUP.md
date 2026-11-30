@@ -1,54 +1,61 @@
 # Google Photos setup
 
 Fridge Door shows photos from Google Photos through the
-[Google Photos Ambient API](https://developers.google.com/photos/ambient).
-You pick albums in the Google Photos app on your phone; the TV downloads them and never sees your password.
+[Google Photos Picker API](https://developers.google.com/photos/picker).
+You sign in once with a code, then choose photos on your phone in the Google Photos app.
+The TV downloads them and never sees your password.
+
+Why the Picker API: the Ambient API, which would follow whole albums automatically, is open only to
+members of the Google Photos Partner Program. A personal Google Cloud project gets
+`403 PERMISSION_DENIED` when it tries to register the TV. The Picker API is open to every project.
+The trade-off: new photos added to an album do not appear on the TV by themselves;
+you choose photos again when you want a change.
 
 Until the app passes Google's review, every household uses its **own** Google Cloud OAuth client.
-This page walks through creating one. You do every Google step yourself in your browser;
-nothing here needs to be shared with anyone.
+You do every Google step yourself in your browser; nothing here needs to be shared with anyone.
 
 ## 1. Create a Google Cloud project
 
 1. Open <https://console.cloud.google.com/> and sign in with the Google account that owns the photos.
-2. Project picker at the top → **New project**. Name it, for example, `fridge-door-tv`. No organisation is needed.
-3. Make sure the new project is selected in the picker for all the following steps.
+   Skip the **Start free** trial offer: it asks for a payment card, and nothing here needs billing.
+2. Project picker at the top → **New project**. Name it, for example, `fridge-door-tv`.
+3. Keep the new project selected in the picker for all the following steps.
 
-## 2. Enable the Photos Ambient API
+## 2. Enable the Photos Picker API
 
 1. **APIs & Services → Library**.
-2. Search for **Photos Ambient API** and open it.
-3. Click **Enable**.
+2. Search for **Photos Picker API**, open it and click **Enable**.
 
-If the API does not appear in the library, Google may restrict it to approved partners for your account.
-Check the Ambient API page linked above for the current access rules before going further.
+## 3. Configure Google Auth Platform
 
-## 3. Configure the OAuth consent screen
+Open <https://console.cloud.google.com/auth/overview>. If it says *Google Auth Platform not configured yet*,
+click **Get started** and fill in the wizard:
 
-In **APIs & Services → OAuth consent screen** (newer consoles call this **Google Auth Platform**):
+1. **App information**: app name `Fridge Door`, your e-mail as user support e-mail.
+2. **Audience**: **External**.
+3. **Contact information**: your e-mail.
+4. **Finish**: accept the Google API Services User Data Policy, then **Create**.
 
-1. **Branding**: app name `Fridge Door`, your e-mail as user support e-mail and developer contact.
-   Leave logo and domains empty.
-2. **Audience**: user type **External**, publishing status **Testing**.
-   Under **Test users** add your own Google account (and anyone else in the household whose photos the TV should show).
-3. **Data access**: **Add or remove scopes**, then add
-   `https://www.googleapis.com/auth/photosambient.mediaitems` (paste it under *Manually add scopes* if it is not listed). Save.
+Then, in the left menu of Google Auth Platform:
 
-In testing mode only the listed test users can sign in, and Google shows an
-**"Google hasn't verified this app"** warning during sign-in. That is expected:
-choose **Continue**. In testing mode Google may also expire the sign-in after 7 days;
-if the TV then reports that access was withdrawn, sign out and sign in again
-(or publish the app to production, which keeps the warning but drops the 7-day limit).
+- **Audience** (<https://console.cloud.google.com/auth/audience>): publishing status **Testing**.
+  Under **Test users** click **Add users** and add every Google account whose photos the TV should show.
+  Without this, sign-in on the phone ends with *Error 403: access_denied*.
+- **Data access**: **Add or remove scopes**, paste
+  `https://www.googleapis.com/auth/photospicker.mediaitems.readonly` under *Manually add scopes*,
+  **Add to table**, **Update**, **Save**.
+
+In testing mode Google shows a **"Google hasn't verified this app"** warning during sign-in.
+That is expected: choose **Continue**. Google may also end a testing-mode sign-in after 7 days;
+the TV keeps the photos it already has, and you sign in again only to choose new ones.
 
 ## 4. Create the OAuth client
 
-1. **APIs & Services → Credentials** (or **Google Auth Platform → Clients**) → **Create credentials → OAuth client ID**.
+1. **Clients** (<https://console.cloud.google.com/auth/clients>) → **Create client**.
 2. Application type: **TVs and Limited Input devices**. Name: `Fridge Door TV`.
 3. Click **Create** and copy the **Client ID** and **Client secret**.
 
-Keep both private. They are not committed to this repo (`config.json` is in `.gitignore`).
-If you later replace the client, devices created with the old one can no longer be read,
-so sign out on the TV first.
+Keep both private. They are never committed to this repo (`config.json` is in `.gitignore`).
 
 ## 5. Put the client on the TV
 
@@ -62,44 +69,49 @@ The app reads two keys from `config.json` in its files folder on the box,
 }
 ```
 
-Until the phone configuration page exists, add them over ADB, keeping the keys already in the file.
-Run this in Ubuntu with the client in two shell variables:
+Until the phone configuration page exists, add them over ADB from Ubuntu, keeping the keys already in the file.
+This needs `jq` (`sudo apt install -y jq`). The secret is typed without echo and stays out of the shell history:
 
 ```bash
+read -rp "Client ID: " CLIENT_ID
+read -rsp "Client secret: " CLIENT_SECRET; echo
+ADB=~/Android/Sdk/platform-tools/adb
 DIR=/sdcard/Android/data/net.gebarowski.fridgedoor/files
-adb shell cat "$DIR/config.json" 2>/dev/null | jq --arg id "$CLIENT_ID" --arg secret "$CLIENT_SECRET" \
-    '(. // {}) + {googleClientId: $id, googleClientSecret: $secret}' > /tmp/config.json
-adb push /tmp/config.json "$DIR/config.json" && rm /tmp/config.json
+$ADB shell cat "$DIR/config.json" 2>/dev/null \
+  | jq -n --arg id "$CLIENT_ID" --arg secret "$CLIENT_SECRET" \
+      '((try input catch {}) // {}) + {googleClientId: $id, googleClientSecret: $secret}' > /tmp/config.json \
+  && $ADB shell mkdir -p "$DIR" \
+  && $ADB push /tmp/config.json "$DIR/config.json" \
+  && rm /tmp/config.json
+unset CLIENT_SECRET
 ```
 
 `configure.sh` writes a fresh `config.json`, so run the commands above again after using it.
 
-## 6. Sign in on the TV
+## 6. Sign in and choose photos
 
 1. Open the setup screen: the Google Photos entry in the Fridge Door settings menu, or over ADB
    `adb shell am start -n net.gebarowski.fridgedoor/.googlephotos.SetupActivity`.
+   If the screen was already open, press **Try again** so it reads the new `config.json`.
 2. The TV shows an address (`www.google.com/device`) and a code.
-   Open the address on your phone, enter the code and sign in with a test-user account.
+   On your phone, open the address, enter the code and sign in with a test-user account.
 3. Accept the "unverified app" warning and allow access to Google Photos.
-4. Google then opens the album picker for the new device, named **Fridge Door**, in the Google Photos app.
-   Pick one or more albums.
-5. The TV notices the choice within a few seconds, downloads the photos and shows the number synced.
+4. The TV then shows a QR code. Scan it with the phone: Google Photos opens its picker.
+   Choose up to 200 photos and tap **Done**.
+5. The TV downloads the photos, each scaled to fit 1920×1080, and shows how many it has.
 
-The TV syncs again every 3 hours while the dashboard runs, and when you press **Sync now**.
-It keeps at most 200 photos, each scaled to fit 1920×1080, in the app's private storage,
-and deletes photos that are no longer in the chosen albums.
+Leave the setup screen open until the download finishes. If you leave earlier,
+the dashboard finishes the download in the background within about 15 minutes.
 
-## Changing albums
+## Changing the photos
 
-Open the Google Photos app on your phone, find the device named **Fridge Door**
-in the app's settings, and change its albums. The TV picks up the change at the next sync,
-or at once with **Sync now** on the setup screen.
+Setup screen → **Choose photos** → scan the new QR code and choose again.
+The new choice replaces the old one; photos chosen both times are not downloaded again.
 
 ## Signing out and revoking access
 
-- **On the TV**: setup screen → **Sign out**. This removes the Fridge Door device from your Google Photos,
-  revokes the TV's access and deletes the downloaded photos.
+- **On the TV**: setup screen → **Sign out**. This revokes the TV's access and deletes the downloaded photos.
 - **From your Google account** (for example if the box is lost): open
   <https://myaccount.google.com/connections>, find **Fridge Door** and remove its access.
-  The TV then reports that access was withdrawn; delete the device in the Google Photos app as well.
+  The photos already on the TV stay there until you sign out on the TV.
 - To stop everything, delete the Google Cloud project; all clients and tokens in it stop working.

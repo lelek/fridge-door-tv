@@ -40,7 +40,10 @@ One good-looking kitchen TV screen: photos, clock, weather, calendar, news.
 
 ## Photos
 
-15. Main source: **Google Photos Ambient API** – albums chosen in the Google Photos app, sign-in by QR code on the TV, no password on the box.
+15. Main source: **Google Photos Picker API** – sign-in with a code on the TV, photos chosen on the phone
+    through a QR code that opens the Google Photos picker, no password on the box.
+    The Ambient API (albums followed automatically) was the first choice, but it is open only to
+    Google Photos Partner Program members: a personal project gets `403 PERMISSION_DENIED`.
 16. Fallback source: a folder on the box, so the screen is never empty.
 17. Photos downloaded to a cache (Google URLs expire after 60 minutes), scaled to at most 1920×1080, with a limit on the number of files.
 18. No Amazon Photos (no API, Amazon blocks automated access) and no browser emulation.
