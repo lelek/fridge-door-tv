@@ -131,6 +131,9 @@ final class ConfigServer {
             else respond(client, 404, "text/plain", "not found");
         } catch (JSONException invalid) {
             respond(client, 400, "application/json", JSONObject.quote(invalid.getMessage()));
+        } catch (RuntimeException bug) {
+            Log.e(TAG, "configuration page request failed", bug);
+            respond(client, 500, "text/plain", "internal error");
         }
     }
 
@@ -238,6 +241,7 @@ final class ConfigServer {
             case 403: return "Forbidden";
             case 404: return "Not Found";
             case 409: return "Conflict";
+            case 500: return "Internal Server Error";
             default: return "Method Not Allowed";
         }
     }

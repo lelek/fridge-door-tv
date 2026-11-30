@@ -98,6 +98,7 @@ final class PhonePhotos {
         BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, bounds);
         if (bounds.outWidth <= 0 || !"image/jpeg".equals(bounds.outMimeType)) throw new IOException("not a JPEG photo");
         BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = 1;
         while (bounds.outWidth / (options.inSampleSize * 2) >= THUMBNAIL_WIDTH) options.inSampleSize *= 2;
         Bitmap decoded = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length, options);
         if (decoded == null) throw new IOException("cannot decode the photo");
