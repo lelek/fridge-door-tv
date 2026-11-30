@@ -40,21 +40,24 @@ One good-looking kitchen TV screen: photos, clock, weather, calendar, news.
 
 ## Photos
 
-15. Main source: **Google Photos Picker API** – sign-in with a code on the TV, photos chosen on the phone
-    through a QR code that opens the Google Photos picker, no password on the box.
-    The Ambient API (albums followed automatically) was the first choice, but it is open only to
-    Google Photos Partner Program members: a personal project gets `403 PERMISSION_DENIED`.
+15. Main source: **photos sent from a phone** on the configuration page. The phone's system picker offers
+    local photos and, on Android, Google Photos; the phone scales each photo before sending.
+    The page shows thumbnails of the photos on the TV and deletes one or all of them.
+    No Google account, token or cloud project is involved.
+    Rejected: the Google Photos Ambient API (open only to Google Photos Partner Program members:
+    a personal project gets `403 PERMISSION_DENIED`) and the Picker API (its scope is refused for
+    the TV sign-in flow: `invalid_scope`, and a web sign-in would need a redirect page on the internet).
 16. Fallback source: a folder on the box, so the screen is never empty.
-17. Photos downloaded to a cache (Google URLs expire after 60 minutes), scaled to at most 1920×1080, with a limit on the number of files.
+17. Photos stored on the TV scaled to at most 1920×1080, at most 300 of them.
 18. No Amazon Photos (no API, Amazon blocks automated access) and no browser emulation.
 
 ## Configuration
 
 19. Settings with the remote in the app menu (layout, brightness, night, language, photo interval).
-20. Long values (city or coordinates, iCal address, RSS feeds, Google Cloud client ID) entered from a phone
+20. Long values (city or coordinates, iCal address, RSS feeds) and photos entered from a phone
     through a configuration page on the home network:
     - started on demand from the TV menu, shown as a QR code with a one-time code;
-    - shuts down after saving or after 5 minutes idle;
+    - shuts down after saving or after 5 minutes without requests (photo uploads keep it open);
     - city name resolved to coordinates (Open-Meteo geocoding);
     - secrets are never shown back, only marked as set;
     - plain HTTP on the LAN is accepted for the short window it runs.
@@ -84,4 +87,4 @@ One good-looking kitchen TV screen: photos, clock, weather, calendar, news.
 
 32. Keep the MIT licence and credit for the upstream author.
 33. Everything in English: docs, README, code, names, commit messages. README covers install, configuration and restoring Google Ambient Mode.
-34. Others install and update the app from GitHub Releases. For Google Photos they use their own Google Cloud client ID until the app passes Google's review.
+34. Others install and update the app from GitHub Releases.
