@@ -31,6 +31,6 @@ file from a USB stick (newer Android versions block access to the app's folder).
 
 ## Open questions
 
-- Mi Box model and Android version.
+- Whether a screensaver set over ADB survives a reboot and Google TV updates on Android 14.
 - Whether Google accepts a hobby app in the Ambient API review (we find out in step 11).
 - Whether sleeping the box at night turns the Sony off through HDMI-CEC.

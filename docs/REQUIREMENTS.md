@@ -6,8 +6,11 @@ One good-looking kitchen TV screen: photos, clock, weather, calendar, news.
 ## Hardware
 
 - TV: Sony KDL-40WE660 (LCD, Full HD – permanent burn-in is practically not a risk).
-- Xiaomi Mi Box – model and Android version to confirm (Settings → Device Preferences → About).
-- Weak hardware (about 2 GB RAM): watch memory use and photo size.
+- Xiaomi box, model `MiTV-AFMU0`, Google TV on Android 14 (build UKG3.250826.001).
+  - Google TV hides the screensaver picker: setting the screensaver needs one ADB command (wireless debugging with a pairing code).
+  - Google TV's energy setting that turns the display off when inactive must be set to never or long enough.
+  - Android 14 keeps receiving Android System WebView updates, so current HTML/CSS features are available.
+- Budget TV-box hardware (about 2 GB RAM): watch memory use, photo size and GPU-heavy effects such as blur.
 
 ## Screen
 
