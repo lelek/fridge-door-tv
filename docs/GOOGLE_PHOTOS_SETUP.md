@@ -59,8 +59,12 @@ Keep both private. They are never committed to this repo (`config.json` is in `.
 
 ## 5. Put the client on the TV
 
-The app reads two keys from `config.json` in its files folder on the box,
-`/sdcard/Android/data/net.gebarowski.fridgedoor/files/config.json`:
+From the phone (recommended): in the Fridge Door settings menu on the TV choose **Set up from phone**,
+scan the code with a phone on the home Wi-Fi, and paste the Client ID and Client secret into the
+Google Photos fields. The secret is never shown back, only marked as set.
+
+Over ADB (fallback): the app also reads the keys from `config.json` in its files folder on the box,
+`/sdcard/Android/data/net.gebarowski.fridgedoor/files/config.json`. Values saved from the phone win over this file.
 
 ```json
 {
@@ -69,8 +73,7 @@ The app reads two keys from `config.json` in its files folder on the box,
 }
 ```
 
-Until the phone configuration page exists, add them over ADB from Ubuntu, keeping the keys already in the file.
-This needs `jq` (`sudo apt install -y jq`). The secret is typed without echo and stays out of the shell history:
+To add them over ADB from Ubuntu while keeping the keys already in the file. This needs `jq` (`sudo apt install -y jq`). The secret is typed without echo and stays out of the shell history:
 
 ```bash
 read -rp "Client ID: " CLIENT_ID
@@ -86,13 +89,14 @@ $ADB shell cat "$DIR/config.json" 2>/dev/null \
 unset CLIENT_SECRET
 ```
 
-`configure.sh` writes a fresh `config.json`, so run the commands above again after using it.
+`configure.sh` writes a fresh `config.json`, so run the commands above again after using it
+(keys saved from the phone are not affected).
 
 ## 6. Sign in and choose photos
 
 1. Open the setup screen: the Google Photos entry in the Fridge Door settings menu, or over ADB
    `adb shell am start -n net.gebarowski.fridgedoor/.googlephotos.SetupActivity`.
-   If the screen was already open, press **Try again** so it reads the new `config.json`.
+   If the screen was already open, press **Try again** so it reads the new client.
 2. The TV shows an address (`www.google.com/device`) and a code.
    On your phone, open the address, enter the code and sign in with a test-user account.
 3. Accept the "unverified app" warning and allow access to Google Photos.
