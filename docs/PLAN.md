@@ -9,7 +9,7 @@ Requirements: [REQUIREMENTS.md](REQUIREMENTS.md).
 | 1 | Release key, build upstream in Ubuntu, install the APK without ADB (USB stick or a LAN server + file manager), check model, screensaver, smoothness and remote. **Stop if the screensaver does not work on this model** | `chore/fork-setup` | Maintainer on the box, Claude writes the steps |
 | 2 | Own application ID and name, English README with fork credit | `chore/rebrand` | Claude |
 | 3 | In-app updates: button, GitHub Releases, system installer, release script | `feat/self-update` | Claude, test on the box |
-| 4 | Entering configuration without ADB (coordinates, iCal, RSS) – **to decide** | `feat/config-input` | Maintainer decides |
+| 4 | Configuration page on the home network: on-demand Java server, QR with one-time code, phone form, city lookup | `feat/config-page` | Claude, test on the box |
 | 5 | Polish/English: string dictionary, Polish dates, 24-hour default | `feat/i18n` | Claude |
 | 6 | Night mode with manual hours, day/night brightness sliders | `feat/night-brightness` | Claude |
 | 7 | NWS alerts flag (off by default) | `feat/alerts-flag` | Claude |
@@ -22,7 +22,7 @@ Requirements: [REQUIREMENTS.md](REQUIREMENTS.md).
 
 ## Decision for step 4 – entering data without ADB
 
-Recommendation: **a configuration page on the home network**. The app briefly serves a simple form,
+Decided: **a configuration page on the home network**. The app briefly serves a simple form,
 the TV shows the address and a one-time code, the phone opens the address, you enter the code and the data.
 The page shuts down after saving.
 

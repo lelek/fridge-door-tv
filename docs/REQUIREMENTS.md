@@ -45,7 +45,13 @@ One good-looking kitchen TV screen: photos, clock, weather, calendar, news.
 ## Configuration
 
 19. Settings with the remote in the app menu (layout, brightness, night, language, photo interval).
-20. Long values (coordinates, iCal address, RSS feeds) entered without ADB – method to decide (see PLAN, step 4).
+20. Long values (city or coordinates, iCal address, RSS feeds, Google Cloud client ID) entered from a phone
+    through a configuration page on the home network:
+    - started on demand from the TV menu, shown as a QR code with a one-time code;
+    - shuts down after saving or after 5 minutes idle;
+    - city name resolved to coordinates (Open-Meteo geocoding);
+    - secrets are never shown back, only marked as set;
+    - plain HTTP on the LAN is accepted for the short window it runs.
 21. Interface language to choose: Polish (default) and English.
 
 ## Install and updates
