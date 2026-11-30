@@ -125,18 +125,22 @@ final class PhotoLibrary {
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(source.getAbsolutePath(), bounds);
         if (bounds.outWidth <= 0) throw new IOException("not an image: " + source);
-        if (bounds.outWidth <= MAX_WIDTH && bounds.outHeight <= MAX_HEIGHT) return source;
+        if (coverScale(bounds) >= 1) return source;
 
         File dir = cacheDir("scaled");
-        File scaled = new File(dir, sha1(source.getAbsolutePath() + source.lastModified()) + ".jpg");
+        File scaled = new File(dir, sha1("cover" + source.getAbsolutePath() + source.lastModified()) + ".jpg");
         if (!scaled.exists()) writeScaled(source, bounds, scaled);
         scaled.setLastModified(System.currentTimeMillis());
         keepNewest(dir, KEPT_SCALED);
         return scaled;
     }
 
+    private static float coverScale(BitmapFactory.Options bounds) {
+        return Math.max((float) MAX_WIDTH / bounds.outWidth, (float) MAX_HEIGHT / bounds.outHeight);
+    }
+
     private static void writeScaled(File source, BitmapFactory.Options bounds, File target) throws IOException {
-        float scale = Math.min((float) MAX_WIDTH / bounds.outWidth, (float) MAX_HEIGHT / bounds.outHeight);
+        float scale = coverScale(bounds);
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inSampleSize = sampleSizeFor(bounds.outWidth, Math.round(bounds.outWidth * scale));
         Bitmap decoded = BitmapFactory.decodeFile(source.getAbsolutePath(), options);
@@ -145,7 +149,7 @@ final class PhotoLibrary {
                 Math.round(bounds.outWidth * scale), Math.round(bounds.outHeight * scale), true);
         File partial = new File(target.getPath() + ".part");
         try (FileOutputStream out = new FileOutputStream(partial)) {
-            resized.compress(Bitmap.CompressFormat.JPEG, 88, out);
+            resized.compress(Bitmap.CompressFormat.JPEG, 92, out);
         } finally {
             decoded.recycle();
             resized.recycle();
