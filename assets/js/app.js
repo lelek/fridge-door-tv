@@ -622,14 +622,14 @@ const MENU = [
   { key: 'language', label: t('language'), options: [['pl', 'Polski'], ['en', 'English']] },
   { key: 'units', label: t('temperature'), options: [['C', '°C'], ['F', '°F']] },
   { key: 'clock24', label: t('clock'), options: [[true, t('clock24')], [false, t('clock12')]] },
-  { key: 'photoSeconds', label: t('photoInterval'), options: [30, 60, 120, 300].map(secondsOption) },
+  { key: 'photoSeconds', label: t('photoInterval'), options: [30, 60, 120, 300].map(secondsOption), stops: true },
   { key: 'night', label: t('nightMode'), options: [[true, t('on')], [false, t('off')]] },
   { key: 'nightScreen', label: t('nightScreen'), options: [['off', t('nightScreenOff')], ['clock', t('nightScreenClock')]] },
   { key: 'nightFrom', label: t('nightFrom'), options: QUARTER_HOURS },
   { key: 'nightUntil', label: t('nightUntil'), options: QUARTER_HOURS },
-  { key: 'brightnessDay', label: t('brightnessDay'), options: percentOptions([100, 90, 80, 70, 60, 50, 40]) },
-  { key: 'brightnessDark', label: t('brightnessDark'), options: percentOptions([100, 90, 80, 70, 60, 50, 40, 30]) },
-  { key: 'brightnessNight', label: t('brightnessNight'), options: percentOptions([60, 50, 40, 30, 20, 10]) },
+  { key: 'brightnessDay', label: t('brightnessDay'), options: percentOptions([40, 50, 60, 70, 80, 90, 100]), stops: true },
+  { key: 'brightnessDark', label: t('brightnessDark'), options: percentOptions([30, 40, 50, 60, 70, 80, 90, 100]), stops: true },
+  { key: 'brightnessNight', label: t('brightnessNight'), options: percentOptions([10, 20, 30, 40, 50, 60]), stops: true },
   ...(isAndroid ? [{ label: t('configPage'), action: openConfigPage, value: t('open') }] : []),
   ...(window.GooglePhotos ? [{ label: t('googlePhotos'), action: () => GooglePhotos.openSetup(), value: t('open') }] : []),
 ];
@@ -665,7 +665,9 @@ function changeSelectedValue(direction) {
   const row = MENU[selectedRow];
   if (row.action) return;
   const index = Math.max(0, row.options.findIndex(([value]) => value === draft[row.key]));
-  draft[row.key] = row.options[(index + direction + row.options.length) % row.options.length][0];
+  const count = row.options.length;
+  const next = row.stops ? Math.min(count - 1, Math.max(0, index + direction)) : (index + direction + count) % count;
+  draft[row.key] = row.options[next][0];
   drawMenu();
 }
 
