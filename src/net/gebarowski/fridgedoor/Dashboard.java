@@ -46,6 +46,7 @@ final class Dashboard {
             }
         });
         web.addJavascriptInterface(new Bridge(ctx, web, window, interactive), "Android");
+        web.addJavascriptInterface(new net.gebarowski.fridgedoor.googlephotos.GooglePhotosBridge(ctx), "GooglePhotos");
         web.loadUrl("file:///android_asset/index.html" + (settings ? "#settings" : ""));
         return web;
     }

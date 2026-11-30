@@ -16,7 +16,7 @@ Requirements: [REQUIREMENTS.md](REQUIREMENTS.md).
 | 8 | 3-day forecast | `feat/3-day-forecast` | Claude |
 | 9 | Layouts: full photo, split, no photo; colours from the photo | `feat/layouts` | Claude |
 | 10 | RSS news | `feat/news` | Claude |
-| 11 | Google Photos Ambient API: Google Cloud project, QR sign-in, albums, cache, fallback folder | `feat/google-photos` | Maintainer: Google Cloud; Claude: code |
+| 11 | Google Photos Picker API: Google Cloud project, code sign-in, QR picker, cache, fallback folder | `feat/google-photos` | Maintainer: Google Cloud; Claude: code |
 | 12 | Performance: memory limit, daily reload, multi-day test | `perf/long-running` | test on the box |
 | 13 | Secret scan, final README, first release on GitHub Releases | `chore/release-1` | Claude, maintainer pushes |
 
@@ -32,7 +32,7 @@ file from a USB stick (newer Android versions block access to the app's folder).
 ## Open questions
 
 - Whether a screensaver set over ADB survives a reboot and Google TV updates on Android 14.
-- Whether Google accepts a hobby app in the Ambient API review (we find out in step 11).
+- Answered in step 11: the Ambient API is partner-only, so the app uses the Picker API instead.
 - Whether sleeping the box at night turns the Sony off through HDMI-CEC.
 
 ## Ideas to schedule
