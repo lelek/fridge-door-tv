@@ -21,7 +21,9 @@ const DEFAULTS = {
   demo: false,
 };
 
-const VISIBLE_HEADLINES = 2;
+const VISIBLE_HEADLINES = 1;
+const HEADLINES_PER_FEED = 10;
+const HEADLINE_FADE_MS = 600;
 const SOON_MINUTES = 180;
 const BING_TTL = 6 * 3600000;
 const LAYOUT_FADE_MS = 800;
@@ -268,33 +270,67 @@ async function loadCalendar() {
 
 const newsEnabled = () => DEMO || CFG.rssUrls.length > 0;
 
-function parseFeed(xml) {
+const sourceName = url => new URL(url).hostname.replace(/^www\./, '');
+
+function parseFeed(xml, source) {
   const doc = new DOMParser().parseFromString(xml, 'text/xml');
   const textOf = (node, selector) => (node.querySelector(selector) || {}).textContent || '';
-  const source = textOf(doc, 'channel > title') || textOf(doc, 'feed > title');
   return [...doc.querySelectorAll('item, entry')].map(item => ({
     title: textOf(item, 'title').trim(),
-    source: source.trim(),
+    source,
     date: new Date(textOf(item, 'pubDate') || textOf(item, 'updated') || textOf(item, 'published')),
   })).filter(item => item.title && !isNaN(item.date));
 }
 
-function renderHeadlines(items) {
+let headlineQueue = [];
+let headlinePosition = 0;
+
+function interleave(feeds) {
+  const longest = Math.max(0, ...feeds.map(feed => feed.length));
+  const queue = [];
+  for (let i = 0; i < longest; i++) {
+    for (const feed of feeds) if (feed[i]) queue.push(feed[i]);
+  }
+  return queue;
+}
+
+function visibleHeadlines() {
+  const count = Math.min(VISIBLE_HEADLINES, headlineQueue.length);
+  return Array.from({ length: count }, (_, i) => headlineQueue[(headlinePosition + i) % headlineQueue.length]);
+}
+
+function renderHeadlines() {
   $('news-label').textContent = t('news');
-  $('headlines').innerHTML = items.slice(0, VISIBLE_HEADLINES).map(item => `
+  $('headlines').innerHTML = visibleHeadlines().map(item => `
     <li>
       <div class="headline-title">${escapeHtml(item.title)}</div>
       <div class="headline-meta">${escapeHtml(item.source)} · ${escapeHtml(relativeTime(item.date))}</div>
     </li>`).join('');
-  $('news-card').hidden = items.length === 0;
+  $('news-card').hidden = headlineQueue.length === 0;
   fitCards();
 }
 
+async function rotateHeadlines() {
+  if (headlineQueue.length <= VISIBLE_HEADLINES) return;
+  $('headlines').classList.add('is-changing');
+  await wait(HEADLINE_FADE_MS);
+  headlinePosition = (headlinePosition + VISIBLE_HEADLINES) % headlineQueue.length;
+  renderHeadlines();
+  $('headlines').classList.remove('is-changing');
+}
+
 async function loadNews() {
-  if (DEMO) return renderHeadlines(demoHeadlines());
+  if (DEMO) {
+    headlineQueue = demoHeadlines();
+    return renderHeadlines();
+  }
   if (!newsEnabled()) return;
-  const feeds = await Promise.all(CFG.rssUrls.map(url => get(url).then(parseFeed).catch(() => [])));
-  renderHeadlines(feeds.flat().sort((a, b) => b.date - a.date));
+  const feeds = await Promise.all(CFG.rssUrls.map(url => get(url)
+    .then(xml => parseFeed(xml, sourceName(url)).sort((a, b) => b.date - a.date).slice(0, HEADLINES_PER_FEED))
+    .catch(() => [])));
+  headlineQueue = interleave(feeds);
+  headlinePosition = 0;
+  renderHeadlines();
 }
 
 let photoList = [];
@@ -683,6 +719,7 @@ function start() {
   setInterval(loadWeather, 15 * 60 * 1000);
   setInterval(loadCalendar, 10 * 60 * 1000);
   setInterval(loadNews, 30 * 60 * 1000);
+  setInterval(rotateHeadlines, 60 * 1000);
   window.addEventListener('resize', fitCards);
   scheduleNightlyReload();
 }
