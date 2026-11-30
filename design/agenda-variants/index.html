@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agenda variants</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --tint: hsl(150 25% 17%);
+    --tint-deep: hsl(150 25% 8%);
+    --accent: hsl(200 70% 72%);
+    --text: #fff;
+    --muted: rgb(255 255 255 / .66);
+    --hairline: rgb(255 255 255 / .12);
+    --fs-xl: 8cqw;
+    --fs-l: 2.6cqw;
+    --fs-m: 1.3cqw;
+    --fs-s: .92cqw;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #08090b; color: var(--text); font-family: 'Manrope', sans-serif; padding: 16px; display: flex; flex-direction: column; gap: 28px; align-items: center; }
+  h1 { font-size: 18px; font-weight: 600; align-self: stretch; max-width: 1400px; margin: 0 auto; width: 100%; }
+  h1 span { color: var(--muted); font-weight: 400; }
+  .stage {
+    position: relative; width: min(100%, 1400px); aspect-ratio: 16 / 9; container-type: inline-size; overflow: hidden;
+    background:
+      radial-gradient(70% 90% at 22% 40%, color-mix(in oklab, var(--accent) 22%, var(--tint)) 0%, transparent 70%),
+      linear-gradient(160deg, var(--tint) 0%, var(--tint-deep) 100%);
+  }
+  .photo { position: absolute; top: 3.4cqw; bottom: 3.4cqw; right: 3.4cqw; width: 45cqw; border-radius: 1.8cqw;
+    background: linear-gradient(160deg, #6f8f7a, #2c4a3a 60%, #1c2a22); box-shadow: 0 2cqw 5cqw rgb(0 0 0 / .5); }
+  .column { position: absolute; left: 3.4cqw; top: 3cqw; bottom: 3.4cqw; width: 45cqw; display: flex; flex-direction: column; gap: 1.2cqw; }
+  .clock { font-size: var(--fs-xl); line-height: .92; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+  .date { font-size: var(--fs-l); margin: .9cqw 0 .4cqw; }
+  .card { border: 1px solid var(--hairline); border-radius: 1.4cqw; background: rgb(255 255 255 / .06); padding: 1.3cqw 1.6cqw; overflow: hidden; }
+  .label { font-size: var(--fs-s); font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .muted { color: var(--muted); }
+  .s { font-size: var(--fs-s); }
+  .m { font-size: var(--fs-m); }
+  .bold { font-weight: 600; }
+  .dot { display: inline-block; width: .42cqw; height: .42cqw; border-radius: 50%; background: var(--accent); margin-right: .7cqw; vertical-align: middle; }
+  .pill { font-size: var(--fs-s); font-weight: 600; color: var(--tint-deep); background: var(--accent); border-radius: 999px; padding: .1cqw .7cqw; white-space: nowrap; }
+
+  .weather { display: grid; grid-template-columns: auto 1fr; gap: 1.4cqw 2.2cqw; align-items: center; flex: none; }
+  .now { display: flex; align-items: center; gap: 1.1cqw; padding-right: 2.2cqw; border-right: 1px solid var(--hairline); }
+  .now .t { font-size: var(--fs-l); font-weight: 600; line-height: 1; }
+  .forecast { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1cqw; }
+  .forecast div { display: flex; flex-direction: column; gap: .3cqw; }
+  .sky { grid-column: 1 / -1; display: flex; gap: 1.4cqw; }
+  .icon { width: 3.2cqw; height: 3.2cqw; color: var(--accent); }
+
+  /* Variant A: dates next to events, no card labels, news meta inline */
+  .a-agenda { flex: 1; display: flex; flex-direction: column; gap: .35cqw; }
+  .a-row { display: grid; grid-template-columns: 4.2cqw 6.6cqw 1fr auto; gap: .9cqw; align-items: baseline; padding: .3cqw 0; }
+  .a-row .day { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .a-row .day.today { color: var(--accent); font-weight: 600; }
+  .a-row .time { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .a-news { flex: none; }
+  .a-news .title { font-size: var(--fs-m); line-height: 1.35; }
+  .a-news .meta { font-size: var(--fs-s); color: var(--muted); margin-left: .6cqw; white-space: nowrap; }
+
+  /* Variant B: day chips on the left, news inside the same card under a hairline */
+  .b-card { flex: 1; display: flex; flex-direction: column; }
+  .b-group { display: grid; grid-template-columns: 6.4cqw 1fr; gap: .9cqw; padding: .5cqw 0; }
+  .b-group + .b-group { border-top: 1px solid var(--hairline); }
+  .b-day { font-size: var(--fs-s); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding-top: .25cqw; line-height: 1.25; }
+  .b-day small { display: block; font-size: var(--fs-s); font-weight: 400; letter-spacing: 0; text-transform: none; }
+  .b-events { display: flex; flex-direction: column; gap: .35cqw; }
+  .b-event { display: grid; grid-template-columns: 6.6cqw 1fr auto; gap: .8cqw; align-items: baseline; }
+  .b-event .time { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .b-news { margin-top: auto; padding-top: .9cqw; border-top: 1px solid var(--hairline); display: grid; grid-template-columns: 1.6cqw 1fr; gap: .8cqw; align-items: start; }
+  .b-news svg { width: 1.6cqw; height: 1.6cqw; color: var(--muted); margin-top: .2cqw; }
+  .b-news .title { font-size: var(--fs-m); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+  /* Variant C: today and tomorrow side by side, one-line news strip without a card */
+  .c-card { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 1.6cqw; }
+  .c-day + .c-day { border-left: 1px solid var(--hairline); padding-left: 1.6cqw; }
+  .c-day .label { margin-bottom: .6cqw; display: flex; justify-content: space-between; }
+  .c-event { padding: .35cqw 0; }
+  .c-event .time { font-size: var(--fs-s); color: var(--muted); font-variant-numeric: tabular-nums; display: flex; gap: .6cqw; align-items: center; }
+  .c-event .title { font-size: var(--fs-m); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .c-news { flex: none; display: flex; align-items: baseline; gap: .8cqw; padding: 0 .4cqw; }
+  .c-news .title { font-size: var(--fs-m); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .c-news .meta { font-size: var(--fs-s); color: var(--muted); white-space: nowrap; }
+  .c-news svg { width: 1.4cqw; height: 1.4cqw; color: var(--accent); flex: none; align-self: center; }
+</style>
+</head>
+<body>
+
+<h1>A · Daty przy wydarzeniach <span>— bez nagłówków kart, źródło zaraz po tytule</span></h1>
+<div class="stage">
+  <div class="photo"></div>
+  <div class="column">
+    <div><div class="clock">12:09</div><div class="date">Poniedziałek, 30 listopada</div></div>
+    <div class="card weather" data-weather></div>
+    <div class="card a-agenda">
+      <div class="a-row m"><span class="day today">30.11</span><span class="time">16:30</span><span><span class="dot"></span>Basen – dzieci</span><span class="pill">za 4 godz.</span></div>
+      <div class="a-row m"><span class="day today">30.11</span><span class="time">19:00</span><span><span class="dot"></span>Kolacja u Ani</span><span></span></div>
+      <div class="a-row m"><span class="day">01.12</span><span class="time">cały dzień</span><span><span class="dot"></span>Urodziny babci</span><span></span></div>
+      <div class="a-row m"><span class="day">01.12</span><span class="time">08:00</span><span><span class="dot"></span>Dentysta</span><span></span></div>
+      <div class="a-row m"><span class="day">02.12</span><span class="time">07:00</span><span><span class="dot"></span>Wywóz śmieci</span><span></span></div>
+    </div>
+    <div class="card a-news">
+      <span class="title">Gdy zawyją syreny, większość Polaków nie wie, gdzie się wtedy ukryć</span><span class="meta">krosno112.pl · 30 min temu</span>
+    </div>
+  </div>
+</div>
+
+<h1>B · Dzień jako etykieta z lewej <span>— kalendarz i wiadomość w jednej karcie</span></h1>
+<div class="stage">
+  <div class="photo"></div>
+  <div class="column">
+    <div><div class="clock">12:09</div><div class="date">Poniedziałek, 30 listopada</div></div>
+    <div class="card weather" data-weather></div>
+    <div class="card b-card">
+      <div class="b-group">
+        <div class="b-day">Dziś<small>30.11</small></div>
+        <div class="b-events">
+          <div class="b-event m"><span class="time">16:30</span><span><span class="dot"></span>Basen – dzieci</span><span class="pill">za 4 godz.</span></div>
+          <div class="b-event m"><span class="time">19:00</span><span><span class="dot"></span>Kolacja u Ani</span><span></span></div>
+        </div>
+      </div>
+      <div class="b-group">
+        <div class="b-day">Jutro<small>01.12</small></div>
+        <div class="b-events">
+          <div class="b-event m"><span class="time">cały dzień</span><span><span class="dot"></span>Urodziny babci</span><span></span></div>
+          <div class="b-event m"><span class="time">08:00</span><span><span class="dot"></span>Dentysta</span><span></span></div>
+        </div>
+      </div>
+      <div class="b-group">
+        <div class="b-day">Śr<small>02.12</small></div>
+        <div class="b-events">
+          <div class="b-event m"><span class="time">07:00</span><span><span class="dot"></span>Wywóz śmieci</span><span></span></div>
+        </div>
+      </div>
+      <div class="b-news">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5 5h11v14H7a2 2 0 0 1-2-2V5zM16 9h3v8a2 2 0 0 1-2 2h-1M8 9h5M8 12h5M8 15h3"/></svg>
+        <div><div class="title">Gdy zawyją syreny, większość Polaków nie wie, gdzie się wtedy ukryć</div><div class="s muted">krosno112.pl · 30 min temu</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h1>C · Dziś i jutro obok siebie <span>— wiadomość jako jedna linijka pod kartami</span></h1>
+<div class="stage">
+  <div class="photo"></div>
+  <div class="column">
+    <div><div class="clock">12:09</div><div class="date">Poniedziałek, 30 listopada</div></div>
+    <div class="card weather" data-weather></div>
+    <div class="card c-card">
+      <div class="c-day">
+        <div class="label"><span>Dziś</span><span>30.11</span></div>
+        <div class="c-event"><div class="time">16:30 <span class="pill">za 4 godz.</span></div><div class="title">Basen – dzieci</div></div>
+        <div class="c-event"><div class="time">19:00</div><div class="title">Kolacja u Ani</div></div>
+      </div>
+      <div class="c-day">
+        <div class="label"><span>Jutro</span><span>01.12</span></div>
+        <div class="c-event"><div class="time">cały dzień</div><div class="title">Urodziny babci</div></div>
+        <div class="c-event"><div class="time">08:00</div><div class="title">Dentysta</div></div>
+        <div class="c-event"><div class="time">13:30</div><div class="title">Zebranie w szkole</div></div>
+      </div>
+    </div>
+    <div class="c-news">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5 5h11v14H7a2 2 0 0 1-2-2V5zM16 9h3v8a2 2 0 0 1-2 2h-1M8 9h5M8 12h5M8 15h3"/></svg>
+      <span class="title">Gdy zawyją syreny, większość Polaków nie wie, gdzie się wtedy ukryć</span><span class="meta">krosno112.pl · 30 min</span>
+    </div>
+  </div>
+</div>
+
+<script>
+const weather = `
+  <div class="now">
+    <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 11 3.5 3.5 0 0 0 7 18z"/></svg>
+    <div><div class="t">-3°</div><div class="m muted">Pochmurno</div><div class="label" style="margin-top:.3cqw">Odczuwalna -8°</div></div>
+  </div>
+  <div class="forecast">
+    <div><span class="label">Dziś</span><span class="m">-2° <span class="muted">/ -6°</span></span><span class="s bold" style="color:var(--accent)">0%</span></div>
+    <div><span class="label">Jutro</span><span class="m">1° <span class="muted">/ -6°</span></span><span class="s bold" style="color:var(--accent)">0%</span></div>
+    <div><span class="label">Środa</span><span class="m">1° <span class="muted">/ -5°</span></span><span class="s bold" style="color:var(--accent)">0%</span></div>
+  </div>
+  <div class="sky s muted"><span>Wschód 07:21</span><span>Zachód 15:27</span><span>Ostatnia kwadra</span></div>`;
+document.querySelectorAll('[data-weather]').forEach(card => { card.innerHTML = weather; });
+</script>
+</body>
+</html>

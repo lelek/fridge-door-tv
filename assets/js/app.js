@@ -28,6 +28,7 @@ const SOON_MINUTES = 180;
 const BING_TTL = 6 * 3600000;
 const LAYOUT_FADE_MS = 800;
 const EVENING_HOUR = 20;
+const AGENDA_DAYS = 7;
 const NIGHTLY_RELOAD = { hour: 3, minute: 30 };
 const DAYLIGHT_RAMP_MS = { beforeSunrise: 30 * 60000, afterSunrise: 60 * 60000, beforeSunset: 60 * 60000, afterSunset: 30 * 60000 };
 
@@ -86,6 +87,7 @@ const ICONS = {
   storm: `<path d="${CLOUD_HIGH}"/><path d="M13 14l-2.5 4h3L11 22"/>`,
   sunrise: '<path d="M4 18h16M7 18a5 5 0 0 1 10 0"/><path d="M12 3v5M9.5 5.5L12 3l2.5 2.5"/>',
   sunset: '<path d="M4 18h16M7 18a5 5 0 0 1 10 0"/><path d="M12 8V3M9.5 5.5L12 8l2.5-2.5"/>',
+  news: '<path d="M5 5h11v14H7a2 2 0 0 1-2-2V5zM16 9h3v8a2 2 0 0 1-2 2h-1M8 9h5M8 12h5M8 15h3"/>',
   drop: '<path d="M12 3.5s-5.5 6.2-5.5 10a5.5 5.5 0 0 0 11 0c0-3.8-5.5-10-5.5-10z"/>',
 };
 
@@ -191,19 +193,33 @@ function eventNote(event, now, isNextUpcoming) {
   return '';
 }
 
+function agendaDayName(offset, day) {
+  if (offset === 0) return t('today');
+  if (offset === 1) return t('tomorrow');
+  return day.toLocaleDateString(i18n.locale, { weekday: 'short' }).replace(/\.$/, '');
+}
+
 function agendaDays() {
   const now = new Date();
-  const today = eventsForDay(calendarEvents, startOfDay(0)).filter(event => event.allDay || event.end > now);
-  const tomorrow = eventsForDay(calendarEvents, startOfDay(1));
-  const days = [{ label: t('today'), events: today }, { label: t('tomorrow'), events: tomorrow }];
-  if (now.getHours() >= EVENING_HOUR) days.reverse();
+  const days = Array.from({ length: AGENDA_DAYS }, (_, offset) => {
+    const day = startOfDay(offset);
+    const events = eventsForDay(calendarEvents, day).filter(event => offset > 0 || event.allDay || event.end > now);
+    const date = day.toLocaleDateString(i18n.locale, { day: '2-digit', month: '2-digit' });
+    return { name: agendaDayName(offset, day), date, events };
+  });
+  if (now.getHours() >= EVENING_HOUR) days.unshift(days.splice(1, 1)[0]);
   return days.filter(day => day.events.length);
 }
 
 function renderEvent(event, note) {
+  if (event.allDay) return `
+    <div class="event is-all-day">
+      <span class="event-title">${escapeHtml(event.summary)}</span>
+      <span class="event-all-day">${escapeHtml(t('allDay'))}</span>
+    </div>`;
   return `
     <div class="event">
-      <span class="event-time">${escapeHtml(event.allDay ? t('allDay') : formatTime(event.start))}</span>
+      <span class="event-time">${escapeHtml(formatTime(event.start))}</span>
       <span class="event-title">${escapeHtml(event.summary)}</span>
       ${note ? `<span class="event-note">${escapeHtml(note)}</span>` : '<span></span>'}
     </div>`;
@@ -215,11 +231,12 @@ function renderAgenda() {
   const now = new Date();
   const days = agendaDays();
   const nextUpcoming = days.flatMap(day => day.events).find(event => !event.allDay && event.start > now);
-  $('agenda-label').textContent = t('calendar');
   $('agenda').innerHTML = days.length ? days.map(day => `
     <div class="agenda-day">
-      <h3 class="label">${escapeHtml(day.label)}</h3>
-      ${day.events.map(event => renderEvent(event, eventNote(event, now, event === nextUpcoming))).join('')}
+      <div class="agenda-day-name">${escapeHtml(day.name)}<small>${escapeHtml(day.date)}</small></div>
+      <div class="agenda-events">
+        ${day.events.map(event => renderEvent(event, eventNote(event, now, event === nextUpcoming))).join('')}
+      </div>
     </div>`).join('') : `<div class="muted">${escapeHtml(t('nothingPlanned'))}</div>`;
   fitCards();
 }
@@ -300,11 +317,13 @@ function visibleHeadlines() {
 }
 
 function renderHeadlines() {
-  $('news-label').textContent = t('news');
   $('headlines').innerHTML = visibleHeadlines().map(item => `
-    <li>
-      <div class="headline-title">${escapeHtml(item.title)}</div>
-      <div class="headline-meta">${escapeHtml(item.source)} · ${escapeHtml(relativeTime(item.date))}</div>
+    <li class="headline">
+      ${icon('news')}
+      <div>
+        <div class="headline-title">${escapeHtml(item.title)}</div>
+        <div class="headline-meta">${escapeHtml(item.source)} · ${escapeHtml(relativeTime(item.date))}</div>
+      </div>
     </li>`).join('');
   $('news-card').hidden = headlineQueue.length === 0;
   fitCards();
