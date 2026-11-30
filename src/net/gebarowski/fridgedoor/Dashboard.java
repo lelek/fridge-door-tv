@@ -13,9 +13,6 @@ import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.security.MessageDigest;
-import java.util.Arrays;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -56,6 +53,7 @@ final class Dashboard {
         private final WebView web;
         private final boolean interactive;
         private final SharedPreferences prefs;
+        private final PhotoLibrary photos;
         private final ExecutorService pool = Executors.newFixedThreadPool(3);
 
         Bridge(Context ctx, WebView web, boolean interactive) {
@@ -63,6 +61,7 @@ final class Dashboard {
             this.web = web;
             this.interactive = interactive;
             this.prefs = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE);
+            this.photos = new PhotoLibrary(ctx);
         }
 
         @JavascriptInterface
@@ -97,8 +96,6 @@ final class Dashboard {
         @JavascriptInterface
         public void fetch(final int id, final String url) {
             pool.execute(() -> {
-                boolean ok = false;
-                String body;
                 try {
                     HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
                     c.setConnectTimeout(15000);
@@ -106,69 +103,41 @@ final class Dashboard {
                     c.setInstanceFollowRedirects(true);
                     c.setRequestProperty("User-Agent", "FridgeDoorTV/1.0");
                     int code = c.getResponseCode();
-                    ok = code >= 200 && code < 300;
+                    boolean ok = code >= 200 && code < 300;
                     InputStream in = ok ? c.getInputStream() : c.getErrorStream();
-                    body = in == null ? ("HTTP " + code) : read(in);
+                    respond(id, ok, in == null ? ("HTTP " + code) : read(in));
                 } catch (Exception e) {
-                    body = String.valueOf(e);
+                    respond(id, false, String.valueOf(e));
                 }
-                final String js = "window.__fetched(" + id + "," + ok + "," + JSONObject.quote(body) + ")";
-                web.post(() -> web.evaluateJavascript(js, null));
             });
+        }
+
+        /** File URLs of the photos stored on the device, as a JSON array. */
+        @JavascriptInterface
+        public String localPhotos() {
+            return photos.localPhotoUrls().toString();
         }
 
         /**
-         * Downloads an image into the cache dir (once per URL), then calls
-         * window.__fetched(id, ok, fileUrl). The WebView's own image loader stalls on
-         * this TV, and a disk cache means the screensaver has a photo the instant it starts.
+         * Makes a photo ready to show, off the UI thread, then calls window.__fetched(id, ok, json)
+         * with {src, tint, tintDeep, accent}. Remote photos are downloaded first: the WebView's own
+         * image loader stalls on some TVs. Colours are read here because the page cannot read
+         * pixels of file:// images.
          */
         @JavascriptInterface
-        public void cacheImage(final int id, final String url) {
+        public void preparePhoto(final int id, final String url) {
             pool.execute(() -> {
-                boolean ok = false;
-                String body;
                 try {
-                    File dir = new File(ctx.getCacheDir(), "photos");
-                    dir.mkdirs();
-                    File f = new File(dir, sha1(url) + ".jpg");
-                    if (!f.exists()) {
-                        File tmp = new File(dir, f.getName() + ".part");
-                        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-                        c.setConnectTimeout(15000);
-                        c.setReadTimeout(60000);
-                        c.setRequestProperty("User-Agent", "FridgeDoorTV/1.0");
-                        if (c.getResponseCode() != 200) throw new java.io.IOException("HTTP " + c.getResponseCode());
-                        try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
-                            byte[] buf = new byte[65536];
-                            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-                        }
-                        if (!tmp.renameTo(f)) throw new java.io.IOException("rename failed");
-                        prune(dir, 80);
-                    }
-                    f.setLastModified(System.currentTimeMillis());
-                    body = "file://" + f.getAbsolutePath();
-                    ok = true;
+                    respond(id, true, photos.prepare(url));
                 } catch (Exception e) {
-                    body = String.valueOf(e);
+                    respond(id, false, String.valueOf(e));
                 }
-                final String js = "window.__fetched(" + id + "," + ok + "," + JSONObject.quote(body) + ")";
-                web.post(() -> web.evaluateJavascript(js, null));
             });
         }
 
-        /** Keeps the newest `keep` files in dir. */
-        private static void prune(File dir, int keep) {
-            File[] files = dir.listFiles();
-            if (files == null || files.length <= keep) return;
-            Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-            for (int i = keep; i < files.length; i++) files[i].delete();
-        }
-
-        private static String sha1(String s) throws Exception {
-            StringBuilder hex = new StringBuilder();
-            for (byte b : MessageDigest.getInstance("SHA-1").digest(s.getBytes(StandardCharsets.UTF_8)))
-                hex.append(String.format("%02x", b));
-            return hex.toString();
+        private void respond(int id, boolean ok, String body) {
+            final String js = "window.__fetched(" + id + "," + ok + "," + JSONObject.quote(body) + ")";
+            web.post(() -> web.evaluateJavascript(js, null));
         }
 
         private static String read(InputStream in) throws java.io.IOException {

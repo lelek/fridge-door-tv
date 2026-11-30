@@ -1,0 +1,509 @@
+'use strict';
+
+const DEFAULTS = {
+  lat: null,
+  lon: null,
+  icsUrls: [],
+  rssUrls: [],
+  units: 'C',
+  clock24: true,
+  language: 'pl',
+  layout: 'split',
+  photoSeconds: 60,
+  night: true,
+  nightFrom: '23:00',
+  nightUntil: '06:00',
+  brightnessDay: 100,
+  brightnessNight: 30,
+  forceNight: false,
+  demo: false,
+};
+
+const VISIBLE_HEADLINES = 2;
+const SOON_MINUTES = 180;
+const BING_TTL = 6 * 3600000;
+
+const $ = id => document.getElementById(id);
+const isAndroid = !!window.Android;
+
+const store = {
+  get(key) { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } },
+  set(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} },
+};
+
+function readConfig(name) {
+  if (!isAndroid) return name === 'settings' ? store.get('settings') || {} : {};
+  try { return JSON.parse(Android.config(name)); } catch (e) { return {}; }
+}
+
+const CFG = Object.assign({}, DEFAULTS, readConfig('config.json'), readConfig('settings'), readConfig('debug.json'));
+const DEMO = CFG.demo || !isAndroid;
+const i18n = translator(CFG.language);
+const t = i18n.text;
+
+let nextRequestId = 1;
+const pendingRequests = {};
+window.__fetched = (id, ok, body) => {
+  const request = pendingRequests[id];
+  delete pendingRequests[id];
+  if (request) ok ? request.resolve(body) : request.reject(new Error(body));
+};
+
+function callBridge(method, argument) {
+  return new Promise((resolve, reject) => {
+    const id = nextRequestId++;
+    pendingRequests[id] = { resolve, reject };
+    Android[method](id, argument);
+  });
+}
+
+function get(url) {
+  if (!isAndroid) return fetch(url).then(response => response.ok ? response.text() : Promise.reject(new Error(response.status)));
+  return callBridge('fetch', url);
+}
+
+const escapeHtml = text => String(text).replace(/[&<>"']/g, ch => `&#${ch.charCodeAt(0)};`);
+
+const CLOUD = 'M7 18h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 11 3.5 3.5 0 0 0 7 18z';
+const CLOUD_HIGH = 'M7 14h10a4 4 0 0 0 .5-7.97A6 6 0 0 0 6.1 7 3.5 3.5 0 0 0 7 14z';
+const ICONS = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/>',
+  moon: '<path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.3 6.3 0 0 0 10 10z"/>',
+  partSun: '<circle cx="8.5" cy="8" r="3"/><path d="M8.5 2.3v1.2M2.8 8H4M4.5 4l.9.9M12.5 4l-.9.9"/><path d="M9 20h8.5a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8.3 14 3 3 0 0 0 9 20z"/>',
+  partMoon: '<path d="M12 6.8A4.4 4.4 0 1 1 6.6 2.6a3.4 3.4 0 0 0 5.4 4.2z"/><path d="M9 20h8.5a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8.3 14 3 3 0 0 0 9 20z"/>',
+  cloud: `<path d="${CLOUD}"/>`,
+  fog: '<path d="M4 9h16M6 13h12M4 17h16"/>',
+  rain: `<path d="${CLOUD_HIGH}"/><path d="M9 17l-1 3M13 17l-1 3M17 17l-1 3"/>`,
+  snow: `<path d="${CLOUD_HIGH}"/><path d="M9 18h.01M13 18h.01M17 18h.01M11 21h.01M15 21h.01" stroke-width="2.6"/>`,
+  storm: `<path d="${CLOUD_HIGH}"/><path d="M13 14l-2.5 4h3L11 22"/>`,
+  drop: '<path d="M12 3.5s-5.5 6.2-5.5 10a5.5 5.5 0 0 0 11 0c0-3.8-5.5-10-5.5-10z"/>',
+};
+
+const icon = name =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`;
+
+function iconForWeather(code, isDay) {
+  if (code <= 1) return isDay ? 'sun' : 'moon';
+  if (code === 2) return isDay ? 'partSun' : 'partMoon';
+  if (code === 3) return 'cloud';
+  if (code === 45 || code === 48) return 'fog';
+  if (code >= 95) return 'storm';
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return 'snow';
+  return 'rain';
+}
+
+const formatTime = date => date.toLocaleTimeString(i18n.locale, CFG.clock24
+  ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
+  : { hour: 'numeric', minute: '2-digit' });
+
+function renderClock() {
+  const now = new Date();
+  $('clock').textContent = formatTime(now).replace(/\s?[AP]M$/, '');
+  $('date').textContent = now.toLocaleDateString(i18n.locale, { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+function dayLabel(offset) {
+  if (offset === 0) return t('today');
+  if (offset === 1) return t('tomorrow');
+  const day = new Date();
+  day.setDate(day.getDate() + offset);
+  return day.toLocaleDateString(i18n.locale, { weekday: 'long' });
+}
+
+function weatherUrl() {
+  return `https://api.open-meteo.com/v1/forecast?latitude=${CFG.lat}&longitude=${CFG.lon}` +
+    '&current=temperature_2m,apparent_temperature,weather_code,is_day' +
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
+    `&temperature_unit=${CFG.units === 'F' ? 'fahrenheit' : 'celsius'}&timezone=auto&forecast_days=3`;
+}
+
+function renderWeather(weather) {
+  if (!weather || !weather.daily) return;
+  const now = weather.current, daily = weather.daily;
+  $('now-icon').innerHTML = icon(iconForWeather(now.weather_code, now.is_day));
+  $('now-temp').textContent = `${Math.round(now.temperature_2m)}°`;
+  $('now-desc').textContent = i18n.weather(now.weather_code);
+  $('now-feels').textContent = `${t('feelsLike')} ${Math.round(now.apparent_temperature)}°`;
+  $('forecast').innerHTML = daily.time.slice(0, 3).map((_, offset) => `
+    <div class="day">
+      <span class="label">${escapeHtml(dayLabel(offset))}</span>
+      <span class="icon">${icon(iconForWeather(daily.weather_code[offset], 1))}</span>
+      <span class="day-temps">${Math.round(daily.temperature_2m_max[offset])}° <span class="low">/ ${Math.round(daily.temperature_2m_min[offset])}°</span></span>
+      <span class="day-rain">${icon('drop')}${daily.precipitation_probability_max[offset] ?? 0}%</span>
+    </div>`).join('');
+  $('weather-card').hidden = false;
+  fitAgendaToCard();
+}
+
+async function loadWeather() {
+  if (DEMO) return renderWeather(demoWeather());
+  if (CFG.lat == null) return;
+  try {
+    const weather = JSON.parse(await get(weatherUrl()));
+    store.set('weather', weather);
+    renderWeather(weather);
+  } catch (e) {
+    setTimeout(loadWeather, 60000);
+  }
+}
+
+let calendarEvents = null;
+const calendarEnabled = () => DEMO || CFG.icsUrls.length > 0;
+
+function startOfDay(offset) {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+}
+
+function relativeTime(date) {
+  const minutes = Math.round((date - Date.now()) / 60000);
+  const format = new Intl.RelativeTimeFormat(i18n.locale, { style: 'short' });
+  return Math.abs(minutes) < 60 ? format.format(minutes, 'minute') : format.format(Math.round(minutes / 60), 'hour');
+}
+
+function eventNote(event, now, isNextUpcoming) {
+  if (event.allDay) return '';
+  if (event.start <= now) return t('now');
+  if (isNextUpcoming && event.start - now <= SOON_MINUTES * 60000) return relativeTime(event.start);
+  return '';
+}
+
+function agendaDays() {
+  const now = new Date();
+  const today = eventsForDay(calendarEvents, startOfDay(0)).filter(event => event.allDay || event.end > now);
+  const tomorrow = eventsForDay(calendarEvents, startOfDay(1));
+  return [{ label: t('today'), events: today }, { label: t('tomorrow'), events: tomorrow }]
+    .filter(day => day.events.length);
+}
+
+function renderEvent(event, note) {
+  return `
+    <div class="event">
+      <span class="event-time">${escapeHtml(event.allDay ? t('allDay') : formatTime(event.start))}</span>
+      <span class="event-title">${escapeHtml(event.summary)}</span>
+      ${note ? `<span class="event-note">${escapeHtml(note)}</span>` : '<span></span>'}
+    </div>`;
+}
+
+function renderAgenda() {
+  $('agenda-card').hidden = !calendarEnabled();
+  if (!calendarEvents) return;
+  const now = new Date();
+  const days = agendaDays();
+  const nextUpcoming = days.flatMap(day => day.events).find(event => !event.allDay && event.start > now);
+  $('agenda-label').textContent = t('calendar');
+  $('agenda').innerHTML = days.length ? days.map(day => `
+    <div class="agenda-day">
+      <h3 class="label">${escapeHtml(day.label)}</h3>
+      ${day.events.map(event => renderEvent(event, eventNote(event, now, event === nextUpcoming))).join('')}
+    </div>`).join('') : `<div class="muted">${escapeHtml(t('nothingPlanned'))}</div>`;
+  fitAgendaToCard();
+}
+
+function fitAgendaToCard() {
+  const card = $('agenda-card');
+  if (card.hidden) return;
+  const days = [...card.querySelectorAll('.agenda-day')];
+  days.forEach(day => {
+    day.hidden = false;
+    day.querySelectorAll('.event').forEach(event => { event.hidden = false; });
+  });
+  const limit = card.getBoundingClientRect().bottom - parseFloat(getComputedStyle(card).paddingBottom);
+  for (const event of card.querySelectorAll('.event')) {
+    event.hidden = event.getBoundingClientRect().bottom > limit;
+  }
+  days.forEach(day => { day.hidden = !day.querySelector('.event:not([hidden])'); });
+}
+
+async function loadCalendar() {
+  if (DEMO) {
+    calendarEvents = parseIcs(demoIcs());
+    return renderAgenda();
+  }
+  if (!CFG.icsUrls.length) return renderAgenda();
+  const texts = await Promise.all(CFG.icsUrls.map(url => get(url.replace(/^webcal:/, 'https:')).catch(() => null)));
+  const calendars = texts.filter(text => text && text.includes('BEGIN:VCALENDAR'));
+  if (calendars.length) {
+    calendarEvents = calendars.flatMap(parseIcs);
+    store.set('ics', calendars);
+  }
+  renderAgenda();
+}
+
+const newsEnabled = () => DEMO || CFG.rssUrls.length > 0;
+
+function parseFeed(xml) {
+  const doc = new DOMParser().parseFromString(xml, 'text/xml');
+  const textOf = (node, selector) => (node.querySelector(selector) || {}).textContent || '';
+  const source = textOf(doc, 'channel > title') || textOf(doc, 'feed > title');
+  return [...doc.querySelectorAll('item, entry')].map(item => ({
+    title: textOf(item, 'title').trim(),
+    source: source.trim(),
+    date: new Date(textOf(item, 'pubDate') || textOf(item, 'updated') || textOf(item, 'published')),
+  })).filter(item => item.title && !isNaN(item.date));
+}
+
+function renderHeadlines(items) {
+  $('news-label').textContent = t('news');
+  $('headlines').innerHTML = items.slice(0, VISIBLE_HEADLINES).map(item => `
+    <li>
+      <div class="headline-title">${escapeHtml(item.title)}</div>
+      <div class="headline-meta">${escapeHtml(item.source)} · ${escapeHtml(relativeTime(item.date))}</div>
+    </li>`).join('');
+  $('news-card').hidden = items.length === 0;
+  fitAgendaToCard();
+}
+
+async function loadNews() {
+  if (DEMO) return renderHeadlines(demoHeadlines());
+  if (!newsEnabled()) return;
+  const feeds = await Promise.all(CFG.rssUrls.map(url => get(url).then(parseFeed).catch(() => [])));
+  renderHeadlines(feeds.flat().sort((a, b) => b.date - a.date));
+}
+
+let photoList = [];
+let photoIndex = 0;
+let visibleLayer = 0;
+let showingPhoto = false;
+
+function shuffle(items) {
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [items[i], items[j]] = [items[j], items[i]];
+  }
+  return items;
+}
+
+async function bingPhotos() {
+  const cached = store.get('photos:bing');
+  if (cached && Date.now() - cached.at < BING_TTL) return cached.list;
+  const json = JSON.parse(await get(`https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=${i18n.locale}`));
+  const list = json.images.map(image => ({
+    url: 'https://www.bing.com' + image.urlbase + '_1920x1080.jpg',
+    caption: (image.copyright || '').replace(/\s*\(©.*\)\s*$/, ''),
+  }));
+  store.set('photos:bing', { at: Date.now(), list });
+  return list;
+}
+
+async function refreshPhotoList() {
+  if (DEMO) {
+    photoList = DEMO_PHOTOS;
+    return;
+  }
+  const local = JSON.parse(Android.localPhotos()).map(url => ({ url, caption: '' }));
+  if (local.length) {
+    if (local.length !== photoList.length) photoList = shuffle(local);
+    return;
+  }
+  try {
+    photoList = await bingPhotos();
+  } catch (e) {
+    console.log('photos failed: ' + e.message.slice(0, 200));
+  }
+}
+
+async function preparePhoto(photo) {
+  if (DEMO) return Object.assign({ src: photo.url }, photo.palette);
+  return JSON.parse(await callBridge('preparePhoto', photo.url));
+}
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = resolve;
+    image.onerror = reject;
+    image.src = src;
+  });
+}
+
+function applyPalette({ tint, tintDeep, accent }) {
+  document.body.style.setProperty('--tint', tint);
+  document.body.style.setProperty('--tint-deep', tintDeep);
+  document.body.style.setProperty('--accent', accent);
+}
+
+function crossfadeTo(src) {
+  const layers = document.querySelectorAll('.photo');
+  const next = layers[visibleLayer ^ 1];
+  next.style.backgroundImage = `url("${src}")`;
+  next.classList.remove('is-visible');
+  void next.offsetWidth;
+  next.classList.add('is-visible');
+  layers[visibleLayer].classList.remove('is-visible');
+  visibleLayer ^= 1;
+}
+
+async function showNextPhoto() {
+  if (!photoList.length || showingPhoto || isNight() || CFG.layout === 'none') return;
+  showingPhoto = true;
+  const photo = photoList[photoIndex++ % photoList.length];
+  try {
+    const prepared = await preparePhoto(photo);
+    await loadImage(prepared.src);
+    crossfadeTo(prepared.src);
+    applyPalette(prepared);
+    $('photo-caption').textContent = photo.caption;
+  } catch (e) {
+    console.log('photo failed: ' + photo.url + ' ' + (e && e.message || e));
+    if (!document.querySelector('.photo.is-visible')) setTimeout(showNextPhoto, 15000);
+  } finally {
+    showingPhoto = false;
+  }
+}
+
+const minutesOf = time => {
+  const [hours, minutes] = time.split(':').map(Number);
+  return hours * 60 + minutes;
+};
+
+function isNight() {
+  if (CFG.forceNight) return true;
+  if (!CFG.night) return false;
+  const now = new Date();
+  const current = now.getHours() * 60 + now.getMinutes();
+  const from = minutesOf(CFG.nightFrom), until = minutesOf(CFG.nightUntil);
+  return from > until ? current >= from || current < until : current >= from && current < until;
+}
+
+function applyNight() {
+  const night = isNight();
+  const wasNight = document.body.classList.contains('night');
+  document.body.classList.toggle('night', night);
+  $('dimmer').style.opacity = 1 - (night ? CFG.brightnessNight : CFG.brightnessDay) / 100;
+  if (wasNight && !night) showNextPhoto();
+}
+
+function shiftUi() {
+  const range = document.body.classList.contains('night') ? 4 : 0.6;
+  const dx = (Math.random() * 2 - 1) * range, dy = (Math.random() * 2 - 1) * range * 0.8;
+  $('ui').style.transform = `translate(${dx}vw, ${dy}vw)`;
+}
+
+const QUARTER_HOURS = Array.from({ length: 96 }, (_, i) => {
+  const time = `${String(Math.floor(i / 4)).padStart(2, '0')}:${String(i % 4 * 15).padStart(2, '0')}`;
+  return [time, time];
+});
+const percentOptions = values => values.map(value => [value, `${value}%`]);
+const secondsOption = seconds => [seconds, seconds < 60 ? `${seconds} ${t('seconds')}` : `${seconds / 60} ${t('minutes')}`];
+
+const MENU = [
+  { key: 'layout', label: t('layout'), options: [['split', t('layoutSplit')], ['full', t('layoutFull')], ['none', t('layoutNone')]] },
+  { key: 'language', label: t('language'), options: [['pl', 'Polski'], ['en', 'English']] },
+  { key: 'units', label: t('temperature'), options: [['C', '°C'], ['F', '°F']] },
+  { key: 'clock24', label: t('clock'), options: [[true, t('clock24')], [false, t('clock12')]] },
+  { key: 'photoSeconds', label: t('photoInterval'), options: [30, 60, 120, 300].map(secondsOption) },
+  { key: 'night', label: t('nightMode'), options: [[true, t('on')], [false, t('off')]] },
+  { key: 'nightFrom', label: t('nightFrom'), options: QUARTER_HOURS },
+  { key: 'nightUntil', label: t('nightUntil'), options: QUARTER_HOURS },
+  { key: 'brightnessDay', label: t('brightnessDay'), options: percentOptions([100, 90, 80, 70, 60, 50, 40]) },
+  { key: 'brightnessNight', label: t('brightnessNight'), options: percentOptions([60, 50, 40, 30, 20, 10]) },
+  ...(window.GooglePhotos ? [{ label: t('googlePhotos'), action: () => GooglePhotos.openSetup(), value: t('open') }] : []),
+];
+
+let selectedRow = 0;
+let draft = null;
+
+function rowValue(row) {
+  if (row.action) return row.value;
+  const option = row.options.find(([value]) => value === draft[row.key]) || row.options[0];
+  return option[1];
+}
+
+function drawMenu() {
+  $('menu-rows').innerHTML = MENU.map((row, i) => `
+    <div class="menu-row${i === selectedRow ? ' is-selected' : ''}">
+      <span>${escapeHtml(row.label)}</span><span class="menu-value">${escapeHtml(rowValue(row))}</span>
+    </div>`).join('');
+}
+
+function openMenu() {
+  draft = {};
+  for (const row of MENU) if (row.key) draft[row.key] = CFG[row.key];
+  selectedRow = 0;
+  $('menu-title').textContent = t('settings');
+  $('menu-hint').textContent = t('menuHint');
+  drawMenu();
+  $('menu').hidden = false;
+  $('hint').hidden = true;
+}
+
+function changeSelectedValue(direction) {
+  const row = MENU[selectedRow];
+  if (row.action) return;
+  const index = Math.max(0, row.options.findIndex(([value]) => value === draft[row.key]));
+  draft[row.key] = row.options[(index + direction + row.options.length) % row.options.length][0];
+  drawMenu();
+}
+
+function saveSettings(settings) {
+  const json = JSON.stringify(Object.assign(readConfig('settings'), settings));
+  if (isAndroid) Android.saveSettings(json);
+  else store.set('settings', JSON.parse(json));
+}
+
+window.__back = () => {
+  if ($('menu').hidden) return false;
+  $('menu').hidden = true;
+  if (MENU.some(row => row.key && draft[row.key] !== CFG[row.key])) {
+    saveSettings(draft);
+    location.reload();
+  }
+  return true;
+};
+
+function handleMenuKey(event) {
+  const key = event.key;
+  if (key === 'ArrowUp') selectedRow = (selectedRow + MENU.length - 1) % MENU.length;
+  else if (key === 'ArrowDown') selectedRow = (selectedRow + 1) % MENU.length;
+  else if (key === 'ArrowLeft') changeSelectedValue(-1);
+  else if (key === 'ArrowRight') changeSelectedValue(1);
+  else if (key === 'Enter') MENU[selectedRow].action ? MENU[selectedRow].action() : changeSelectedValue(1);
+  else if (key === 'Escape' || key === 'Backspace') window.__back();
+  else return;
+  event.preventDefault();
+  if (!$('menu').hidden) drawMenu();
+}
+
+function setUpRemote() {
+  document.addEventListener('keydown', event => {
+    if (!$('menu').hidden) return handleMenuKey(event);
+    if (event.key === 'Enter' || event.key === 'ContextMenu') {
+      openMenu();
+      event.preventDefault();
+    }
+  });
+  if (location.hash === '#settings') return openMenu();
+  $('hint').textContent = t('settingsHint');
+  $('hint').hidden = false;
+  setTimeout(() => { $('hint').style.opacity = 0; }, 6000);
+}
+
+function start() {
+  document.documentElement.lang = CFG.language;
+  document.body.classList.add(`layout-${CFG.layout}`);
+  applyNight();
+  renderClock();
+  renderWeather(store.get('weather'));
+  const cachedCalendars = store.get('ics');
+  if (cachedCalendars) calendarEvents = cachedCalendars.flatMap(parseIcs);
+  renderAgenda();
+  if (!isAndroid || Android.interactive()) setUpRemote();
+
+  refreshPhotoList().then(showNextPhoto);
+  loadWeather();
+  loadCalendar();
+  loadNews();
+
+  setInterval(renderClock, 1000);
+  setInterval(() => { renderAgenda(); applyNight(); }, 60 * 1000);
+  setInterval(showNextPhoto, CFG.photoSeconds * 1000);
+  setInterval(shiftUi, 5 * 60 * 1000);
+  setInterval(refreshPhotoList, 10 * 60 * 1000);
+  setInterval(loadWeather, 15 * 60 * 1000);
+  setInterval(loadCalendar, 10 * 60 * 1000);
+  setInterval(loadNews, 30 * 60 * 1000);
+  window.addEventListener('resize', fitAgendaToCard);
+}
+
+start();
