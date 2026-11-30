@@ -58,6 +58,14 @@
   .status { min-height: 1.4em; font-weight: 600; }
   .status.error { color: var(--danger); }
   .status.ok { color: var(--accent); }
+  .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; margin-top: 12px; }
+  .thumb { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--page); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .thumb button {
+    position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; padding: 0;
+    border-radius: 50%; background: rgba(0, 0, 0, .65); color: var(--text); font-weight: 400; line-height: 28px;
+  }
+  .photo-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -98,12 +106,16 @@
   </section>
 
   <section>
-    <h2 data-text="googleTitle"></h2>
-    <label for="google-id" data-text="googleIdLabel"></label>
-    <input id="google-id" autocomplete="off" spellcheck="false">
-    <label for="google-secret" data-text="googleSecretLabel"></label>
-    <input id="google-secret" type="password" autocomplete="off">
-    <p class="note" data-text="googleHint"></p>
+    <h2 data-text="photosTitle"></h2>
+    <p class="note" id="photo-count"></p>
+    <div class="photo-actions">
+      <button type="button" id="add-photos" data-text="addPhotos"></button>
+      <button type="button" class="secondary" id="delete-photos" data-text="deleteAllPhotos"></button>
+    </div>
+    <input type="file" id="photo-files" accept="image/*" multiple hidden>
+    <p class="note" data-text="photosHint"></p>
+    <p class="status" id="photo-status"></p>
+    <div class="photos" id="photos"></div>
   </section>
 
   <button type="button" id="save" data-text="save"></button>
@@ -122,9 +134,13 @@ const TEXT = {
     calendarHint: 'Kalendarz Google → Ustawienia kalendarza → Integracja kalendarza → „Tajny adres w formacie iCal”. Zostaw puste, żeby nie zmieniać.',
     calendarCount: count => `Ustawione kalendarze: ${count}`, clearCalendars: 'Usuń zapisane kalendarze',
     newsTitle: 'Wiadomości', newsLabel: 'Adresy kanałów RSS, jeden w linii',
-    googleTitle: 'Google Photos', googleIdLabel: 'Identyfikator klienta OAuth', googleSecretLabel: 'Klucz klienta OAuth',
-    googleHint: 'Opcjonalne. Zostaw klucz pusty, żeby nie zmieniać zapisanego.',
-    secretSet: '•••••••• (ustawiony)',
+    photosTitle: 'Zdjęcia', addPhotos: 'Dodaj zdjęcia', deleteAllPhotos: 'Usuń wszystkie',
+    photosHint: 'Możesz wybrać zdjęcia z telefonu i ze Zdjęć Google. Zdjęcia zapisują się od razu, bez przycisku „Zapisz”.',
+    photoCount: (count, max) => `Zdjęcia na telewizorze: ${count} z ${max}`,
+    uploading: (done, total) => `Wysyłam ${done} z ${total}…`,
+    uploaded: (added, skipped, failed) => `Dodane: ${added}` + (skipped ? `, już były: ${skipped}` : '') + (failed ? `, nie udało się: ${failed}` : ''),
+    photosFull: 'Telewizor ma już maksymalną liczbę zdjęć. Usuń część, żeby dodać nowe.',
+    confirmDeleteOne: 'Usunąć to zdjęcie z telewizora?', confirmDeleteAll: 'Usunąć wszystkie zdjęcia z telewizora?',
     save: 'Zapisz na telewizorze', saving: 'Zapisuję…',
     saved: 'Zapisano. Telewizor odświeży się za chwilę. Możesz zamknąć tę stronę.',
     wrongCode: 'Zły kod. Sprawdź cyfry na ekranie TV.', failed: 'Nie udało się: ',
@@ -138,9 +154,13 @@ const TEXT = {
     calendarHint: 'Google Calendar → Calendar settings → Integrate calendar → "Secret address in iCal format". Leave empty to keep the current ones.',
     calendarCount: count => `Calendars set: ${count}`, clearCalendars: 'Remove saved calendars',
     newsTitle: 'News', newsLabel: 'RSS feed addresses, one per line',
-    googleTitle: 'Google Photos', googleIdLabel: 'OAuth client ID', googleSecretLabel: 'OAuth client secret',
-    googleHint: 'Optional. Leave the secret empty to keep the current one.',
-    secretSet: '•••••••• (set)',
+    photosTitle: 'Photos', addPhotos: 'Add photos', deleteAllPhotos: 'Delete all',
+    photosHint: 'Pick photos from the phone and from Google Photos. Photos are stored at once, without the Save button.',
+    photoCount: (count, max) => `Photos on the TV: ${count} of ${max}`,
+    uploading: (done, total) => `Sending ${done} of ${total}…`,
+    uploaded: (added, skipped, failed) => `Added: ${added}` + (skipped ? `, already there: ${skipped}` : '') + (failed ? `, failed: ${failed}` : ''),
+    photosFull: 'The TV holds the maximum number of photos. Delete some to add new ones.',
+    confirmDeleteOne: 'Delete this photo from the TV?', confirmDeleteAll: 'Delete all photos from the TV?',
     save: 'Save on the TV', saving: 'Saving…',
     saved: 'Saved. The TV will refresh in a moment. You can close this page.',
     wrongCode: 'Wrong code. Check the digits on the TV.', failed: 'Failed: ',
@@ -181,13 +201,12 @@ function fillForm(config) {
   $('current-location').textContent = text.currentLocation + where;
   $('calendar-count').textContent = text.calendarCount(config.calendarCount);
   $('feeds').value = config.rssUrls.join('\n');
-  $('google-id').value = config.googleClientId;
-  $('google-secret').placeholder = config.googleClientSecretSet ? text.secretSet : '';
 }
 
 async function loadCurrent() {
   try {
     fillForm(await api('GET'));
+    await loadPhotos();
     showStatus('');
   } catch (e) {
     showStatus(e.message, 'error');
@@ -215,14 +234,125 @@ async function searchCity() {
 }
 
 function changes() {
-  const result = { rssUrls: lines($('feeds').value), googleClientId: $('google-id').value.trim() };
+  const result = { rssUrls: lines($('feeds').value) };
   if (chosenPlace) Object.assign(result, { lat: chosenPlace.latitude, lon: chosenPlace.longitude, city: chosenPlace.name });
   const calendars = lines($('calendars').value);
   if (calendars.length) result.icsUrls = calendars;
   if ($('clear-calendars').checked) result.clearCalendars = true;
-  const secret = $('google-secret').value.trim();
-  if (secret) result.googleClientSecret = secret;
   return result;
+}
+
+const MAX_WIDTH = 1920;
+const MAX_HEIGHT = 1080;
+let photosOnTv = { photos: [], max: 0 };
+
+async function photoRequest(method, path, body) {
+  const response = await fetch(path, { method, headers: { 'X-Code': code() }, body });
+  if (response.status === 403) throw new Error(text.wrongCode);
+  return response;
+}
+
+async function loadPhotos() {
+  photosOnTv = await (await photoRequest('GET', '/api/photos')).json();
+  $('photo-count').textContent = text.photoCount(photosOnTv.photos.length, photosOnTv.max);
+  $('delete-photos').hidden = photosOnTv.photos.length === 0;
+  $('photos').innerHTML = '';
+  for (const name of photosOnTv.photos) $('photos').append(thumbnailTile(name));
+  for (const tile of $('photos').children) await showThumbnail(tile);
+}
+
+function thumbnailTile(name) {
+  const tile = document.createElement('div');
+  tile.className = 'thumb';
+  tile.dataset.name = name;
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.textContent = '✕';
+  remove.addEventListener('click', () => deletePhoto(name));
+  tile.append(document.createElement('img'), remove);
+  return tile;
+}
+
+async function showThumbnail(tile) {
+  const response = await photoRequest('GET', `/api/thumbnails/${tile.dataset.name}`);
+  if (response.ok) tile.querySelector('img').src = URL.createObjectURL(await response.blob());
+}
+
+/** A stable name from the original file's bytes, so a photo sent twice is recognised. */
+function photoName(bytes) {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (const byte of new Uint8Array(bytes)) {
+    h1 = Math.imul(h1 ^ byte, 2654435761);
+    h2 = Math.imul(h2 ^ byte, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  const hex = value => (value >>> 0).toString(16).padStart(8, '0');
+  return `${hex(h2)}${hex(h1)}.jpg`;
+}
+
+async function fitToScreen(file) {
+  const image = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const scale = Math.min(1, MAX_WIDTH / image.width, MAX_HEIGHT / image.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(image.width * scale);
+  canvas.height = Math.round(image.height * scale);
+  const context = canvas.getContext('2d');
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  image.close();
+  return new Promise((resolve, reject) =>
+    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('encode'))), 'image/jpeg', 0.88));
+}
+
+async function sendPhoto(file) {
+  const name = photoName(await file.arrayBuffer());
+  if (photosOnTv.photos.includes(name)) return 'skipped';
+  const response = await photoRequest('POST', `/api/photos?name=${name}`, await fitToScreen(file));
+  if (response.status === 409) return 'full';
+  if (!response.ok) return 'failed';
+  photosOnTv.photos.push(name);
+  return (await response.json()).added ? 'added' : 'skipped';
+}
+
+async function addPhotos(files) {
+  const counts = { added: 0, skipped: 0, failed: 0 };
+  for (let i = 0; i < files.length; i++) {
+    showPhotoStatus(text.uploading(i + 1, files.length));
+    let result;
+    try {
+      result = await sendPhoto(files[i]);
+    } catch (e) {
+      if (e instanceof TypeError) return showPhotoStatus(text.closed, 'error');
+      result = 'failed';
+    }
+    if (result === 'full') {
+      showPhotoStatus(text.photosFull, 'error');
+      return loadPhotos();
+    }
+    counts[result]++;
+  }
+  showPhotoStatus(text.uploaded(counts.added, counts.skipped, counts.failed), counts.failed ? 'error' : 'ok');
+  await loadPhotos();
+}
+
+async function deletePhoto(name) {
+  if (!confirm(text.confirmDeleteOne)) return;
+  await photoRequest('DELETE', `/api/photos/${name}`);
+  await loadPhotos();
+}
+
+async function deleteAllPhotos() {
+  if (!confirm(text.confirmDeleteAll)) return;
+  await photoRequest('DELETE', '/api/photos');
+  showPhotoStatus('');
+  await loadPhotos();
+}
+
+function showPhotoStatus(message, kind) {
+  $('photo-status').textContent = message;
+  $('photo-status').className = `status ${kind || ''}`;
 }
 
 async function save() {
@@ -243,6 +373,13 @@ $('code').addEventListener('input', () => { if (code().length === 6) loadCurrent
 $('search').addEventListener('click', searchCity);
 $('city').addEventListener('keydown', event => { if (event.key === 'Enter') searchCity(); });
 $('save').addEventListener('click', save);
+$('add-photos').addEventListener('click', () => $('photo-files').click());
+$('photo-files').addEventListener('change', event => {
+  const files = [...event.target.files];
+  event.target.value = '';
+  addPhotos(files);
+});
+$('delete-photos').addEventListener('click', deleteAllPhotos);
 if (codeFromLink) loadCurrent();
 </script>
 </body>
