@@ -69,7 +69,7 @@ final class PhotoLibrary {
         File display = fitToScreen(source);
         PhotoAnalysis analysis = PhotoAnalysis.of(display);
         try {
-            String rejection = ownPhoto ? analysis.rejectionReason(source) : null;
+            String rejection = ownPhoto && !isPickedOnPhone(source) ? analysis.rejectionReason(source) : null;
             if (rejection != null) return new JSONObject().put("skip", true).put("reason", rejection).toString();
             JSONObject result = analysis.toJson();
             JSONObject palette = paletteOf(display);
@@ -78,6 +78,11 @@ final class PhotoLibrary {
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private boolean isPickedOnPhone(File photo) {
+        File phonePhotos = new File(new File(context.getFilesDir(), "photos"), "phone");
+        return phonePhotos.equals(photo.getParentFile());
     }
 
     private static void collectImages(File dir, List<File> found) {
