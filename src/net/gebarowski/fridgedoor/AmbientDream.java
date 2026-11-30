@@ -1,4 +1,4 @@
-package com.ambient.ambient;
+package net.gebarowski.fridgedoor;
 
 import android.content.Intent;
 import android.service.dreams.DreamService;

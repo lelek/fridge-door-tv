@@ -1,4 +1,4 @@
-package com.ambient.ambient;
+package net.gebarowski.fridgedoor;
 
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -42,7 +42,7 @@ final class Dashboard {
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public boolean onConsoleMessage(ConsoleMessage m) {
-                Log.i("AmbientDashboard", m.message() + " @" + m.lineNumber());
+                Log.i("FridgeDoor", m.message() + " @" + m.lineNumber());
                 return true;
             }
         });
@@ -104,7 +104,7 @@ final class Dashboard {
                     c.setConnectTimeout(15000);
                     c.setReadTimeout(30000);
                     c.setInstanceFollowRedirects(true);
-                    c.setRequestProperty("User-Agent", "AmbientDashboard/1.0");
+                    c.setRequestProperty("User-Agent", "FridgeDoorTV/1.0");
                     int code = c.getResponseCode();
                     ok = code >= 200 && code < 300;
                     InputStream in = ok ? c.getInputStream() : c.getErrorStream();
@@ -136,7 +136,7 @@ final class Dashboard {
                         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
                         c.setConnectTimeout(15000);
                         c.setReadTimeout(60000);
-                        c.setRequestProperty("User-Agent", "AmbientDashboard/1.0");
+                        c.setRequestProperty("User-Agent", "FridgeDoorTV/1.0");
                         if (c.getResponseCode() != 200) throw new java.io.IOException("HTTP " + c.getResponseCode());
                         try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(tmp)) {
                             byte[] buf = new byte[65536];

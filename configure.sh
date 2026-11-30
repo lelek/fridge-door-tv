@@ -20,7 +20,7 @@ if [[ -r $CREDS ]]; then
     source "$CREDS"
     KEY="${ACCESS_KEY:-}"
 fi
-DIR=/sdcard/Android/data/com.ambient.ambient/files
+DIR=/sdcard/Android/data/net.gebarowski.fridgedoor/files
 TMP=$(mktemp)
 trap 'rm -f "$TMP"' EXIT
 jq -n --arg key "$KEY" --argjson lat "$LAT" --argjson lon "$LON" \

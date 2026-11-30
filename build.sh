@@ -17,11 +17,11 @@ javac --release 8 -nowarn -Xlint:-options -classpath "$JAR" -d "$OUT/classes" \
 (cd "$OUT/dex" && zip -q ../unsigned.apk classes.dex)
 "$BT/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 
-# Release signing: SIGNING_KEYSTORE (path) and SIGNING_PASSWORD from the environment
-# (CI sets them from repository secrets), else from $XDG_CONFIG_HOME/tv-ambient/signing.env.
-# One fixed key lets every build install over the last. Without one, fall back to a
-# throwaway debug key, whose builds need `adb uninstall` before installing another.
-ENV_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/tv-ambient/signing.env"
+# Release signing: SIGNING_KEYSTORE (path) and SIGNING_PASSWORD from the environment,
+# else from $XDG_CONFIG_HOME/fridge-door-tv/signing.env. One fixed key lets every build
+# install over the last. Without one, fall back to a throwaway debug key, whose builds
+# cannot update an installed release build.
+ENV_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/fridge-door-tv/signing.env"
 if [[ -z ${SIGNING_KEYSTORE:-} && -r $ENV_FILE ]]; then
     # shellcheck disable=SC1090
     source "$ENV_FILE"
@@ -34,8 +34,8 @@ else
     KS=debug.keystore
     PASS=pass:android
     [[ -f $KS ]] || keytool -genkeypair -keystore $KS -storepass android -keypass android \
-        -alias debug -keyalg RSA -validity 10000 -dname "CN=Ambient Dashboard" >/dev/null
+        -alias debug -keyalg RSA -validity 10000 -dname "CN=Fridge Door" >/dev/null
     echo "warning: no release key; signing with $KS" >&2
 fi
-"$BT/apksigner" sign --ks "$KS" --ks-pass "$PASS" --out ambient.apk "$OUT/aligned.apk"
-echo "built $(pwd)/ambient.apk"
+"$BT/apksigner" sign --ks "$KS" --ks-pass "$PASS" --out fridge-door-tv.apk "$OUT/aligned.apk"
+echo "built $(pwd)/fridge-door-tv.apk"
