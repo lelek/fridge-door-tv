@@ -9,6 +9,8 @@ import android.webkit.WebChromeClient;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.view.Window;
+import android.view.WindowManager;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -28,7 +30,7 @@ final class Dashboard {
      * interactive: the launchable app, where the remote can open the settings menu.
      * settings: start with that menu open.
      */
-    static WebView create(Context ctx, boolean interactive, boolean settings) {
+    static WebView create(Context ctx, Window window, boolean interactive, boolean settings) {
         WebView web = new WebView(ctx);
         web.setBackgroundColor(Color.BLACK);
         WebSettings s = web.getSettings();
@@ -43,7 +45,7 @@ final class Dashboard {
                 return true;
             }
         });
-        web.addJavascriptInterface(new Bridge(ctx, web, interactive), "Android");
+        web.addJavascriptInterface(new Bridge(ctx, web, window, interactive), "Android");
         web.loadUrl("file:///android_asset/index.html" + (settings ? "#settings" : ""));
         return web;
     }
@@ -52,14 +54,16 @@ final class Dashboard {
         private final Context ctx;
         private final WebView web;
         private final boolean interactive;
+        private final Window window;
         private final SharedPreferences prefs;
         private final PhotoLibrary photos;
         private final ExecutorService pool = Executors.newFixedThreadPool(3);
 
-        Bridge(Context ctx, WebView web, boolean interactive) {
+        Bridge(Context ctx, WebView web, Window window, boolean interactive) {
             this.ctx = ctx;
             this.web = web;
             this.interactive = interactive;
+            this.window = window;
             this.prefs = ctx.getSharedPreferences("settings", Context.MODE_PRIVATE);
             this.photos = new PhotoLibrary(ctx);
         }
@@ -67,6 +71,15 @@ final class Dashboard {
         @JavascriptInterface
         public boolean interactive() {
             return interactive;
+        }
+
+        /** While on, the TV does not go to sleep; off lets its own sleep timer switch it off at night. */
+        @JavascriptInterface
+        public void keepAwake(final boolean on) {
+            web.post(() -> {
+                if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            });
         }
 
         /** Choices made in the on-screen menu, as a JSON object. */

@@ -16,7 +16,7 @@ public class PreviewActivity extends Activity {
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        web = Dashboard.create(this, true, getIntent().getBooleanExtra(EXTRA_SETTINGS, false));
+        web = Dashboard.create(this, getWindow(), true, getIntent().getBooleanExtra(EXTRA_SETTINGS, false));
         setContentView(web);
     }
 

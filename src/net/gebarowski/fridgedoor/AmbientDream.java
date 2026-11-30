@@ -3,6 +3,7 @@ package net.gebarowski.fridgedoor;
 import android.content.Intent;
 import android.service.dreams.DreamService;
 import android.view.KeyEvent;
+import android.view.WindowManager;
 import android.webkit.WebView;
 
 public class AmbientDream extends DreamService {
@@ -15,7 +16,8 @@ public class AmbientDream extends DreamService {
         setInteractive(true);
         setFullscreen(true);
         setScreenBright(true);
-        web = Dashboard.create(this, false, false);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        web = Dashboard.create(this, getWindow(), false, false);
         setContentView(web);
     }
 

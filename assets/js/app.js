@@ -11,6 +11,7 @@ const DEFAULTS = {
   layout: 'auto',
   photoSeconds: 60,
   night: true,
+  nightScreen: 'off',
   nightFrom: '23:00',
   nightUntil: '06:00',
   brightnessDay: 100,
@@ -388,9 +389,9 @@ function crossfadeTo({ src, focusX = 0.5, focusY = 0.5 }) {
   const next = layers[visibleLayer ^ 1];
   next.style.backgroundImage = `url("${src}")`;
   next.style.backgroundPosition = `${(focusX * 100).toFixed(1)}% ${(focusY * 100).toFixed(1)}%`;
-  next.classList.remove('is-visible');
+  next.classList.remove('is-animated', 'is-visible');
   void next.offsetWidth;
-  next.classList.add('is-visible');
+  next.classList.add('is-animated', 'is-visible');
   layers[visibleLayer].classList.remove('is-visible');
   visibleLayer ^= 1;
 }
@@ -479,6 +480,7 @@ function applyNight() {
   const wasNight = document.body.classList.contains('night');
   document.body.classList.toggle('night', night);
   $('dimmer').style.opacity = 1 - brightness(night) / 100;
+  if (isAndroid) Android.keepAwake(!night || CFG.nightScreen === 'clock');
   if (wasNight && !night) showNextPhoto();
 }
 
@@ -533,6 +535,7 @@ const MENU = [
   { key: 'clock24', label: t('clock'), options: [[true, t('clock24')], [false, t('clock12')]] },
   { key: 'photoSeconds', label: t('photoInterval'), options: [30, 60, 120, 300].map(secondsOption) },
   { key: 'night', label: t('nightMode'), options: [[true, t('on')], [false, t('off')]] },
+  { key: 'nightScreen', label: t('nightScreen'), options: [['off', t('nightScreenOff')], ['clock', t('nightScreenClock')]] },
   { key: 'nightFrom', label: t('nightFrom'), options: QUARTER_HOURS },
   { key: 'nightUntil', label: t('nightUntil'), options: QUARTER_HOURS },
   { key: 'brightnessDay', label: t('brightnessDay'), options: percentOptions([100, 90, 80, 70, 60, 50, 40]) },

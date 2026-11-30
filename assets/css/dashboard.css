@@ -54,7 +54,9 @@ body {
   opacity: 0;
   transition: opacity 1.8s ease;
 }
-.photo.is-visible { opacity: 1; animation: drift 75s linear forwards; }
+.photo.is-animated { animation: drift 75s linear forwards; }
+.photo.is-animated:not(.is-visible) { animation-play-state: paused; }
+.photo.is-visible { opacity: 1; }
 @keyframes drift {
   from { transform: scale(1.02); }
   to { transform: scale(1.08) translate(-.8%, -.4%); }
