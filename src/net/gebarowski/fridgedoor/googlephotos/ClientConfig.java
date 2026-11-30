@@ -2,11 +2,9 @@ package net.gebarowski.fridgedoor.googlephotos;
 
 import android.content.Context;
 import org.json.JSONObject;
-import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import net.gebarowski.fridgedoor.DeviceConfig;
 
-/** The maintainer's own Google Cloud OAuth client, read from config.json on the device. */
+/** The maintainer's own Google Cloud OAuth client, from the device configuration. */
 final class ClientConfig {
     final String clientId;
     final String clientSecret;
@@ -16,16 +14,11 @@ final class ClientConfig {
         this.clientSecret = clientSecret;
     }
 
-    /** Returns null when config.json has no googleClientId or googleClientSecret. */
+    /** Returns null when the configuration has no googleClientId or googleClientSecret. */
     static ClientConfig load(Context ctx) {
-        try {
-            File file = new File(ctx.getExternalFilesDir(null), "config.json");
-            JSONObject config = new JSONObject(new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8));
-            String id = config.optString("googleClientId").trim();
-            String secret = config.optString("googleClientSecret").trim();
-            return id.isEmpty() || secret.isEmpty() ? null : new ClientConfig(id, secret);
-        } catch (Exception e) {
-            return null;
-        }
+        JSONObject config = DeviceConfig.load(ctx);
+        String id = config.optString("googleClientId").trim();
+        String secret = config.optString("googleClientSecret").trim();
+        return id.isEmpty() || secret.isEmpty() ? null : new ClientConfig(id, secret);
     }
 }

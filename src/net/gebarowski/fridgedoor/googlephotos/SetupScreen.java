@@ -1,5 +1,7 @@
 package net.gebarowski.fridgedoor.googlephotos;
 
+import net.gebarowski.fridgedoor.QrCode;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;

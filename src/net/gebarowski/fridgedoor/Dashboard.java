@@ -83,6 +83,43 @@ final class Dashboard {
             });
         }
 
+        /** Opens the phone configuration page; returns {url, code, qr} or {error}. */
+        @JavascriptInterface
+        public String startConfigPage() {
+            try {
+                return ConfigServer.start(ctx, new ConfigPageListener(this)).toString();
+            } catch (Exception e) {
+                return JSONObject.quote(String.valueOf(e)).replaceFirst("^", "{\"error\":") + "}";
+            }
+        }
+
+        @JavascriptInterface
+        public void stopConfigPage() {
+            ConfigServer.stop();
+        }
+
+        private void callPage(String js) {
+            web.post(() -> web.evaluateJavascript(js, null));
+        }
+
+        private static final class ConfigPageListener implements ConfigServer.Listener {
+            private final Bridge bridge;
+
+            ConfigPageListener(Bridge bridge) {
+                this.bridge = bridge;
+            }
+
+            @Override
+            public void onSaved() {
+                bridge.callPage("window.__configSaved && window.__configSaved()");
+            }
+
+            @Override
+            public void onClosed() {
+                bridge.callPage("window.__configClosed && window.__configClosed()");
+            }
+        }
+
         /** Choices made in the on-screen menu, as a JSON object. */
         @JavascriptInterface
         public void saveSettings(String json) {
@@ -97,6 +134,7 @@ final class Dashboard {
         @JavascriptInterface
         public String config(String name) {
             if (name.equals("settings")) return prefs.getString("json", "{}");
+            if (name.equals("config.json")) return DeviceConfig.load(ctx).toString();
             if (!name.matches("[a-z]+\\.json")) return "{}";
             File f = new File(ctx.getExternalFilesDir(null), name);
             try (InputStream in = new FileInputStream(f)) {

@@ -1,4 +1,4 @@
-package net.gebarowski.fridgedoor.googlephotos;
+package net.gebarowski.fridgedoor;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -8,14 +8,14 @@ import java.util.Arrays;
  * versions 1 to 15, fixed mask 0. Any mask is valid; the penalty-based choice only
  * improves scanning margins, which a large TV picture does not need.
  */
-final class QrCode {
+public final class QrCode {
     private static final int MAX_VERSION = 15;
     private static final int[] ECC_CODEWORDS_PER_BLOCK = {0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24};
     private static final int[] ECC_BLOCKS = {0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10};
     private static final int FORMAT_BITS_LEVEL_M = 0;
     private static final int MASK = 0;
 
-    final int size;
+    public final int size;
     private final int version;
     private final boolean[][] dark;
     private final boolean[][] reserved;
@@ -27,7 +27,7 @@ final class QrCode {
         this.reserved = new boolean[size][size];
     }
 
-    static QrCode encode(String text) {
+    public static QrCode encode(String text) {
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
         QrCode qr = new QrCode(smallestVersionFor(bytes.length));
         qr.drawFunctionPatterns();
@@ -37,7 +37,7 @@ final class QrCode {
         return qr;
     }
 
-    boolean isDark(int x, int y) {
+    public boolean isDark(int x, int y) {
         return dark[y][x];
     }
 

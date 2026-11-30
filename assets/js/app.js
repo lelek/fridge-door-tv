@@ -384,9 +384,10 @@ function applyPalette({ tint, tintDeep, accent }) {
   document.body.style.setProperty('--accent', accent);
 }
 
-function crossfadeTo({ src, focusX = 0.5, focusY = 0.5 }) {
+function crossfadeTo({ src, focusX = 0.5, focusY = 0.5 }, instant) {
   const layers = document.querySelectorAll('.photo');
   const next = layers[visibleLayer ^ 1];
+  layers.forEach(layer => layer.classList.toggle('is-instant', instant));
   next.style.backgroundImage = `url("${src}")`;
   next.style.backgroundPosition = `${(focusX * 100).toFixed(1)}% ${(focusY * 100).toFixed(1)}%`;
   next.classList.remove('is-animated', 'is-visible');
@@ -419,7 +420,7 @@ async function presentPhoto({ photo, prepared }) {
     await wait(LAYOUT_FADE_MS);
     setLayout(layout, mirrored);
   }
-  crossfadeTo(prepared);
+  crossfadeTo(prepared, switching);
   applyPalette(prepared);
   $('photo-caption').textContent = photo.caption;
   if (switching) document.body.classList.remove('is-switching');
@@ -541,6 +542,7 @@ const MENU = [
   { key: 'brightnessDay', label: t('brightnessDay'), options: percentOptions([100, 90, 80, 70, 60, 50, 40]) },
   { key: 'brightnessDark', label: t('brightnessDark'), options: percentOptions([100, 90, 80, 70, 60, 50, 40, 30]) },
   { key: 'brightnessNight', label: t('brightnessNight'), options: percentOptions([60, 50, 40, 30, 20, 10]) },
+  ...(isAndroid ? [{ label: t('configPage'), action: openConfigPage, value: t('open') }] : []),
   ...(window.GooglePhotos ? [{ label: t('googlePhotos'), action: () => GooglePhotos.openSetup(), value: t('open') }] : []),
 ];
 
@@ -586,6 +588,10 @@ function saveSettings(settings) {
 }
 
 window.__back = () => {
+  if (!$('config-page').hidden) {
+    closeConfigPage();
+    return true;
+  }
   if ($('menu').hidden) return false;
   $('menu').hidden = true;
   if (MENU.some(row => row.key && draft[row.key] !== CFG[row.key])) {
@@ -594,6 +600,33 @@ window.__back = () => {
   }
   return true;
 };
+
+function qrSvg(rows) {
+  const quiet = 2, size = rows.length + quiet * 2;
+  const modules = rows.flatMap((row, y) => [...row].map((bit, x) => bit === '1' ? `M${x + quiet} ${y + quiet}h1v1h-1z` : '')).join('');
+  return `<svg viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><path d="${modules}" fill="#000"/></svg>`;
+}
+
+function openConfigPage() {
+  const page = JSON.parse(Android.startConfigPage());
+  $('menu').hidden = true;
+  $('config-title').textContent = t('configPage');
+  $('config-scan').textContent = page.error ? page.error : t('configScan');
+  $('config-qr').innerHTML = page.qr ? qrSvg(page.qr) : '';
+  $('config-url').textContent = page.url || '';
+  $('config-code-label').textContent = page.code ? t('configCode') : '';
+  $('config-code').textContent = page.code || '';
+  $('config-hint').textContent = t('configHint');
+  $('config-page').hidden = false;
+}
+
+function closeConfigPage() {
+  if (isAndroid) Android.stopConfigPage();
+  $('config-page').hidden = true;
+}
+
+window.__configSaved = () => location.reload();
+window.__configClosed = () => { $('config-page').hidden = true; };
 
 function handleMenuKey(event) {
   const key = event.key;
@@ -610,6 +643,10 @@ function handleMenuKey(event) {
 
 function setUpRemote() {
   document.addEventListener('keydown', event => {
+    if (!$('config-page').hidden) {
+      if (event.key === 'Escape' || event.key === 'Backspace') window.__back();
+      return;
+    }
     if (!$('menu').hidden) return handleMenuKey(event);
     if (event.key === 'Enter' || event.key === 'ContextMenu') {
       openMenu();
