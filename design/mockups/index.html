@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fridge-door-tv mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="toolbar">
+  <div class="toolbar-group" role="group" aria-label="Layout">
+    <button type="button" data-layout="full" aria-pressed="true">Full photo</button>
+    <button type="button" data-layout="split" aria-pressed="false">Split</button>
+  </div>
+  <label class="toolbar-toggle"><input type="checkbox" id="blur-toggle" checked> Glass blur</label>
+  <span class="toolbar-status" id="photo-status"></span>
+</header>
+
+<main class="stage layout-full" id="stage">
+  <div class="backdrop"></div>
+  <div class="photo-layer">
+    <div class="photo"></div>
+    <div class="photo"></div>
+    <div class="photo-caption" id="photo-caption"></div>
+  </div>
+  <div class="scrim"></div>
+
+  <section class="time">
+    <div class="clock" id="clock">00:00</div>
+    <div class="date" id="date"></div>
+  </section>
+
+  <section class="info">
+    <article class="card weather">
+      <div class="weather-now">
+        <span class="icon icon-now" id="now-icon"></span>
+        <div>
+          <div class="temperature" id="now-temp"></div>
+          <div class="muted" id="now-desc"></div>
+          <div class="label weather-feels" id="now-feels"></div>
+        </div>
+      </div>
+      <div class="forecast" id="forecast"></div>
+    </article>
+
+    <article class="card agenda">
+      <h2 class="label">Kalendarz</h2>
+      <div id="agenda"></div>
+    </article>
+
+    <article class="card news">
+      <h2 class="label">Wiadomości</h2>
+      <ul class="headlines" id="headlines"></ul>
+    </article>
+  </section>
+</main>
+
+<script src="demo-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

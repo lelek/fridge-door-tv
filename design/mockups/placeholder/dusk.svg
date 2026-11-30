@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b1b4a"/>
+      <stop offset=".45" stop-color="#b8486b"/>
+      <stop offset=".75" stop-color="#f29a5c"/>
+      <stop offset="1" stop-color="#ffd59a"/>
+    </linearGradient>
+    <radialGradient id="sun" cx=".62" cy=".66" r=".22">
+      <stop offset="0" stop-color="#fff2c4"/>
+      <stop offset=".35" stop-color="#ffc77a" stop-opacity=".9"/>
+      <stop offset="1" stop-color="#ffc77a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+  <rect width="1920" height="1080" fill="url(#sun)"/>
+  <path d="M0 760 L260 560 L430 680 L700 470 L980 700 L1180 590 L1460 760 L1720 610 L1920 700 V1080 H0Z" fill="#6b2f5a"/>
+  <path d="M0 860 L340 700 L620 820 L900 690 L1240 850 L1560 740 L1920 840 V1080 H0Z" fill="#43204a"/>
+  <path d="M0 960 L420 860 L820 940 L1200 870 L1600 950 L1920 900 V1080 H0Z" fill="#231531"/>
+</svg>
