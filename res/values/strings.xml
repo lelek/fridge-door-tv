@@ -1,1 +1,25 @@
-<resources><string name="app_name">Fridge Door</string></resources>
+<resources>
+    <string name="app_name">Fridge Door</string>
+
+    <string name="gp_title">Google Photos</string>
+    <string name="gp_starting">Connecting to Google…</string>
+    <string name="gp_sign_in_steps">On your phone or computer, open</string>
+    <string name="gp_enter_code">and enter this code:</string>
+    <string name="gp_waiting_for_albums">Signed in. Now pick the albums to show on this TV in the Google Photos app on your phone.</string>
+    <string name="gp_signed_in">Signed in to Google Photos.</string>
+    <string name="gp_photo_count">Photos on this TV: %1$d</string>
+    <string name="gp_last_sync">Last sync: %1$s</string>
+    <string name="gp_never">never</string>
+    <string name="gp_syncing">Syncing…</string>
+    <string name="gp_albums_hint">To change the albums, open the Google Photos app on your phone and find the device named “%1$s”.</string>
+    <string name="gp_sync_now">Sync now</string>
+    <string name="gp_sign_out">Sign out</string>
+    <string name="gp_try_again">Try again</string>
+
+    <string name="gp_problem_no_client">Google Photos is not set up: config.json needs googleClientId and googleClientSecret.</string>
+    <string name="gp_problem_no_albums">No albums picked yet in the Google Photos app.</string>
+    <string name="gp_problem_no_photos">Google sent no photos. Check the albums picked in the Google Photos app.</string>
+    <string name="gp_problem_device_removed">This TV was removed in Google Photos. Sign out and sign in again.</string>
+    <string name="gp_problem_access_revoked">Google access was withdrawn. Sign out and sign in again.</string>
+    <string name="gp_problem_network">Could not reach Google. The app will try again later.</string>
+</resources>
