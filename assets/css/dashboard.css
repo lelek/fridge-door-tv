@@ -48,7 +48,6 @@ body {
 [hidden] { display: none !important; }
 
 .backdrop, .scrim, .photo-layer, .photo, .dimmer, #ui { position: absolute; inset: 0; }
-#ui { transition: transform 4s ease; }
 
 .photo {
   background: center / cover no-repeat;
@@ -114,8 +113,9 @@ body {
 .day-rain { display: flex; align-items: center; gap: .25vw; font-size: var(--fs-s); color: var(--accent); font-weight: var(--bold); }
 .day-rain svg { width: .95vw; height: .95vw; }
 
-.weather, .news { flex: none; }
-.agenda { flex: 1; min-height: 0; }
+.weather { flex: none; }
+.news { flex: 0 1 auto; min-height: 0; }
+.agenda { flex: 1 0 9vw; min-height: 0; }
 .agenda-day + .agenda-day { margin-top: 1vw; }
 .agenda-day .label { margin-bottom: .5vw; }
 .event {
@@ -260,3 +260,32 @@ body.night { background: #000; }
   font-size: var(--fs-s);
   transition: opacity 1s ease;
 }
+
+.sky {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4vw 1.4vw;
+  margin-top: 1.1vw;
+  font-size: var(--fs-s);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.sky-item { display: inline-flex; align-items: center; gap: .35vw; }
+.sky-item svg { width: 1.2vw; height: 1.2vw; }
+.layout-split .sky { grid-column: 1 / -1; margin-top: 0; }
+
+.is-switching #ui, .is-switching .photo-layer, .is-switching .scrim { opacity: 0; transition-duration: .8s; }
+#ui { transition: transform 4s ease, opacity .8s ease; }
+
+.is-mirrored.layout-split .photo-layer { inset: var(--edge) var(--edge) var(--edge) auto; }
+.is-mirrored.layout-split .time { left: var(--edge); }
+.is-mirrored.layout-split .info { left: var(--edge); right: 51.6vw; }
+.is-mirrored.layout-full .scrim {
+  background:
+    linear-gradient(to top, color-mix(in oklab, var(--tint-deep) 88%, transparent) 0%, transparent 46%),
+    linear-gradient(to right, color-mix(in oklab, var(--tint-deep) 70%, transparent) 0%, transparent 42%);
+}
+.is-mirrored.layout-full .time, .is-mirrored.layout-none .time { left: auto; right: calc(var(--edge) + .4vw); text-align: right; }
+.is-mirrored.layout-full .info, .is-mirrored.layout-none .info { right: auto; left: var(--edge); }
+.is-mirrored.layout-full .photo-caption { left: auto; right: calc(var(--edge) + .5vw); }
+.night.is-mirrored .time { left: 50%; right: auto; text-align: center; }

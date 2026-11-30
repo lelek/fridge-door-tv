@@ -8,12 +8,13 @@ const DEFAULTS = {
   units: 'C',
   clock24: true,
   language: 'pl',
-  layout: 'split',
+  layout: 'auto',
   photoSeconds: 60,
   night: true,
   nightFrom: '23:00',
   nightUntil: '06:00',
   brightnessDay: 100,
+  brightnessDark: 60,
   brightnessNight: 30,
   forceNight: false,
   demo: false,
@@ -22,6 +23,10 @@ const DEFAULTS = {
 const VISIBLE_HEADLINES = 2;
 const SOON_MINUTES = 180;
 const BING_TTL = 6 * 3600000;
+const LAYOUT_FADE_MS = 800;
+const EVENING_HOUR = 20;
+const NIGHTLY_RELOAD = { hour: 3, minute: 30 };
+const DAYLIGHT_RAMP_MS = { beforeSunrise: 30 * 60000, afterSunrise: 60 * 60000, beforeSunset: 60 * 60000, afterSunset: 30 * 60000 };
 
 const $ = id => document.getElementById(id);
 const isAndroid = !!window.Android;
@@ -76,6 +81,8 @@ const ICONS = {
   rain: `<path d="${CLOUD_HIGH}"/><path d="M9 17l-1 3M13 17l-1 3M17 17l-1 3"/>`,
   snow: `<path d="${CLOUD_HIGH}"/><path d="M9 18h.01M13 18h.01M17 18h.01M11 21h.01M15 21h.01" stroke-width="2.6"/>`,
   storm: `<path d="${CLOUD_HIGH}"/><path d="M13 14l-2.5 4h3L11 22"/>`,
+  sunrise: '<path d="M4 18h16M7 18a5 5 0 0 1 10 0"/><path d="M12 3v5M9.5 5.5L12 3l2.5 2.5"/>',
+  sunset: '<path d="M4 18h16M7 18a5 5 0 0 1 10 0"/><path d="M12 8V3M9.5 5.5L12 8l2.5-2.5"/>',
   drop: '<path d="M12 3.5s-5.5 6.2-5.5 10a5.5 5.5 0 0 0 11 0c0-3.8-5.5-10-5.5-10z"/>',
 };
 
@@ -113,12 +120,15 @@ function dayLabel(offset) {
 function weatherUrl() {
   return `https://api.open-meteo.com/v1/forecast?latitude=${CFG.lat}&longitude=${CFG.lon}` +
     '&current=temperature_2m,apparent_temperature,weather_code,is_day' +
-    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max' +
+    '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset' +
     `&temperature_unit=${CFG.units === 'F' ? 'fahrenheit' : 'celsius'}&timezone=auto&forecast_days=3`;
 }
 
+let latestWeather = null;
+
 function renderWeather(weather) {
   if (!weather || !weather.daily) return;
+  latestWeather = weather;
   const now = weather.current, daily = weather.daily;
   $('now-icon').innerHTML = icon(iconForWeather(now.weather_code, now.is_day));
   $('now-temp').textContent = `${Math.round(now.temperature_2m)}°`;
@@ -131,8 +141,18 @@ function renderWeather(weather) {
       <span class="day-temps">${Math.round(daily.temperature_2m_max[offset])}° <span class="low">/ ${Math.round(daily.temperature_2m_min[offset])}°</span></span>
       <span class="day-rain">${icon('drop')}${daily.precipitation_probability_max[offset] ?? 0}%</span>
     </div>`).join('');
+  $('sky').innerHTML = skyLine(daily);
   $('weather-card').hidden = false;
-  fitAgendaToCard();
+  fitCards();
+  applyNight();
+}
+
+function skyLine(daily) {
+  const sunrise = new Date(daily.sunrise[0]), sunset = new Date(daily.sunset[0]);
+  const moon = moonPhase(new Date());
+  return `<span class="sky-item">${icon('sunrise')}${formatTime(sunrise)}</span>` +
+    `<span class="sky-item">${icon('sunset')}${formatTime(sunset)}</span>` +
+    `<span class="sky-item">${moonIcon(moon.fraction)}${escapeHtml(t(moon.name))}</span>`;
 }
 
 async function loadWeather() {
@@ -172,8 +192,9 @@ function agendaDays() {
   const now = new Date();
   const today = eventsForDay(calendarEvents, startOfDay(0)).filter(event => event.allDay || event.end > now);
   const tomorrow = eventsForDay(calendarEvents, startOfDay(1));
-  return [{ label: t('today'), events: today }, { label: t('tomorrow'), events: tomorrow }]
-    .filter(day => day.events.length);
+  const days = [{ label: t('today'), events: today }, { label: t('tomorrow'), events: tomorrow }];
+  if (now.getHours() >= EVENING_HOUR) days.reverse();
+  return days.filter(day => day.events.length);
 }
 
 function renderEvent(event, note) {
@@ -197,22 +218,36 @@ function renderAgenda() {
       <h3 class="label">${escapeHtml(day.label)}</h3>
       ${day.events.map(event => renderEvent(event, eventNote(event, now, event === nextUpcoming))).join('')}
     </div>`).join('') : `<div class="muted">${escapeHtml(t('nothingPlanned'))}</div>`;
-  fitAgendaToCard();
+  fitCards();
 }
 
-function fitAgendaToCard() {
+function contentBottom(card) {
+  return card.getBoundingClientRect().bottom - parseFloat(getComputedStyle(card).paddingBottom);
+}
+
+function hideItemsBelow(items, limit) {
+  items.forEach(item => { item.hidden = false; });
+  items.forEach(item => { item.hidden = item.getBoundingClientRect().bottom > limit; });
+}
+
+function fitHeadlines() {
+  const card = $('news-card');
+  if (card.hidden) return;
+  hideItemsBelow([...card.querySelectorAll('li')], contentBottom(card));
+}
+
+function fitAgenda() {
   const card = $('agenda-card');
   if (card.hidden) return;
   const days = [...card.querySelectorAll('.agenda-day')];
-  days.forEach(day => {
-    day.hidden = false;
-    day.querySelectorAll('.event').forEach(event => { event.hidden = false; });
-  });
-  const limit = card.getBoundingClientRect().bottom - parseFloat(getComputedStyle(card).paddingBottom);
-  for (const event of card.querySelectorAll('.event')) {
-    event.hidden = event.getBoundingClientRect().bottom > limit;
-  }
+  days.forEach(day => { day.hidden = false; });
+  hideItemsBelow([...card.querySelectorAll('.event')], contentBottom(card));
   days.forEach(day => { day.hidden = !day.querySelector('.event:not([hidden])'); });
+}
+
+function fitCards() {
+  fitHeadlines();
+  fitAgenda();
 }
 
 async function loadCalendar() {
@@ -251,7 +286,7 @@ function renderHeadlines(items) {
       <div class="headline-meta">${escapeHtml(item.source)} · ${escapeHtml(relativeTime(item.date))}</div>
     </li>`).join('');
   $('news-card').hidden = items.length === 0;
-  fitAgendaToCard();
+  fitCards();
 }
 
 async function loadNews() {
@@ -265,6 +300,11 @@ let photoList = [];
 let photoIndex = 0;
 let visibleLayer = 0;
 let showingPhoto = false;
+let upcomingPhoto = null;
+let shownLayout = null;
+let shownMirrored = null;
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function shuffle(items) {
   for (let i = items.length - 1; i > 0; i--) {
@@ -304,7 +344,7 @@ async function refreshPhotoList() {
 }
 
 async function preparePhoto(photo) {
-  if (DEMO) return Object.assign({ src: photo.url }, photo.palette);
+  if (DEMO) return Object.assign({ src: photo.url }, photo.analysis, photo.palette);
   return JSON.parse(await callBridge('preparePhoto', photo.url));
 }
 
@@ -317,16 +357,37 @@ function loadImage(src) {
   });
 }
 
+async function prepareNextPhoto() {
+  while (photoList.length) {
+    const photo = photoList[photoIndex++ % photoList.length];
+    try {
+      const prepared = await preparePhoto(photo);
+      if (prepared.skip) {
+        console.log(`photo skipped (${prepared.reason}): ${photo.url}`);
+        photoList = photoList.filter(candidate => candidate !== photo);
+        continue;
+      }
+      await loadImage(prepared.src);
+      return { photo, prepared };
+    } catch (e) {
+      console.log('photo failed: ' + photo.url + ' ' + (e && e.message || e));
+      return null;
+    }
+  }
+  return null;
+}
+
 function applyPalette({ tint, tintDeep, accent }) {
   document.body.style.setProperty('--tint', tint);
   document.body.style.setProperty('--tint-deep', tintDeep);
   document.body.style.setProperty('--accent', accent);
 }
 
-function crossfadeTo(src) {
+function crossfadeTo({ src, focusX = 0.5, focusY = 0.5 }) {
   const layers = document.querySelectorAll('.photo');
   const next = layers[visibleLayer ^ 1];
   next.style.backgroundImage = `url("${src}")`;
+  next.style.backgroundPosition = `${(focusX * 100).toFixed(1)}% ${(focusY * 100).toFixed(1)}%`;
   next.classList.remove('is-visible');
   void next.offsetWidth;
   next.classList.add('is-visible');
@@ -334,22 +395,54 @@ function crossfadeTo(src) {
   visibleLayer ^= 1;
 }
 
+function layoutFor(prepared) {
+  if (CFG.layout !== 'auto') return CFG.layout;
+  return prepared.faces > 0 || prepared.portrait ? 'split' : 'full';
+}
+
+const mirroredNow = () => Math.floor(Date.now() / 3600000) % 2 === 1;
+
+function setLayout(layout, mirrored) {
+  for (const name of ['full', 'split', 'none']) document.body.classList.toggle(`layout-${name}`, name === layout);
+  document.body.classList.toggle('is-mirrored', mirrored);
+  shownLayout = layout;
+  shownMirrored = mirrored;
+  fitCards();
+}
+
+async function presentPhoto({ photo, prepared }) {
+  const layout = layoutFor(prepared), mirrored = mirroredNow();
+  const switching = layout !== shownLayout || mirrored !== shownMirrored;
+  if (switching) {
+    document.body.classList.add('is-switching');
+    await wait(LAYOUT_FADE_MS);
+    setLayout(layout, mirrored);
+  }
+  crossfadeTo(prepared);
+  applyPalette(prepared);
+  $('photo-caption').textContent = photo.caption;
+  if (switching) document.body.classList.remove('is-switching');
+}
+
 async function showNextPhoto() {
   if (!photoList.length || showingPhoto || isNight() || CFG.layout === 'none') return;
   showingPhoto = true;
-  const photo = photoList[photoIndex++ % photoList.length];
   try {
-    const prepared = await preparePhoto(photo);
-    await loadImage(prepared.src);
-    crossfadeTo(prepared.src);
-    applyPalette(prepared);
-    $('photo-caption').textContent = photo.caption;
-  } catch (e) {
-    console.log('photo failed: ' + photo.url + ' ' + (e && e.message || e));
-    if (!document.querySelector('.photo.is-visible')) setTimeout(showNextPhoto, 15000);
+    const next = await (upcomingPhoto || prepareNextPhoto());
+    upcomingPhoto = null;
+    if (!next) {
+      if (!document.querySelector('.photo.is-visible')) setTimeout(showNextPhoto, 15000);
+      return;
+    }
+    await presentPhoto(next);
+    upcomingPhoto = prepareNextPhoto();
   } finally {
     showingPhoto = false;
   }
+}
+
+function refreshPhotolessLayout() {
+  if (CFG.layout === 'none' && mirroredNow() !== shownMirrored) setLayout('none', mirroredNow());
 }
 
 const minutesOf = time => {
@@ -366,12 +459,58 @@ function isNight() {
   return from > until ? current >= from || current < until : current >= from && current < until;
 }
 
+function daylight(now) {
+  if (!latestWeather || !latestWeather.daily.sunrise) return 1;
+  const sunrise = new Date(latestWeather.daily.sunrise[0]).getTime();
+  const sunset = new Date(latestWeather.daily.sunset[0]).getTime();
+  const ramp = (from, to) => Math.min(1, Math.max(0, (now - from) / (to - from)));
+  const rising = ramp(sunrise - DAYLIGHT_RAMP_MS.beforeSunrise, sunrise + DAYLIGHT_RAMP_MS.afterSunrise);
+  const setting = 1 - ramp(sunset - DAYLIGHT_RAMP_MS.beforeSunset, sunset + DAYLIGHT_RAMP_MS.afterSunset);
+  return Math.min(rising, setting);
+}
+
+function brightness(night) {
+  if (night) return CFG.brightnessNight;
+  return CFG.brightnessDark + (CFG.brightnessDay - CFG.brightnessDark) * daylight(Date.now());
+}
+
 function applyNight() {
   const night = isNight();
   const wasNight = document.body.classList.contains('night');
   document.body.classList.toggle('night', night);
-  $('dimmer').style.opacity = 1 - (night ? CFG.brightnessNight : CFG.brightnessDay) / 100;
+  $('dimmer').style.opacity = 1 - brightness(night) / 100;
   if (wasNight && !night) showNextPhoto();
+}
+
+const SYNODIC_MONTH_DAYS = 29.530588853;
+const KNOWN_NEW_MOON = Date.UTC(2000, 0, 6, 18, 14);
+const MOON_PHASES = ['moonNew', 'moonWaxingCrescent', 'moonFirstQuarter', 'moonWaxingGibbous',
+  'moonFull', 'moonWaningGibbous', 'moonLastQuarter', 'moonWaningCrescent'];
+
+function moonPhase(date) {
+  const days = (date.getTime() - KNOWN_NEW_MOON) / 86400000;
+  const fraction = ((days % SYNODIC_MONTH_DAYS) + SYNODIC_MONTH_DAYS) % SYNODIC_MONTH_DAYS / SYNODIC_MONTH_DAYS;
+  return { fraction, name: MOON_PHASES[Math.round(fraction * 8) % 8] };
+}
+
+function moonIcon(fraction) {
+  const waxing = fraction < 0.5;
+  const curve = Math.cos(2 * Math.PI * fraction);
+  const terminatorWidth = (8 * Math.abs(curve)).toFixed(2);
+  const terminatorSweep = waxing === curve > 0 ? 0 : 1;
+  const lit = `M12 4A8 8 0 0 ${waxing ? 1 : 0} 12 20A${terminatorWidth} 8 0 0 ${terminatorSweep} 12 4z`;
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">' +
+    `<circle cx="12" cy="12" r="8"/><path d="${lit}" fill="currentColor" stroke="none"/></svg>`;
+}
+
+function scheduleNightlyReload() {
+  const next = new Date();
+  next.setHours(NIGHTLY_RELOAD.hour, NIGHTLY_RELOAD.minute, 0, 0);
+  if (next <= new Date()) next.setDate(next.getDate() + 1);
+  setTimeout(() => {
+    if ($('menu').hidden) location.reload();
+    else scheduleNightlyReload();
+  }, next - Date.now());
 }
 
 function shiftUi() {
@@ -388,7 +527,7 @@ const percentOptions = values => values.map(value => [value, `${value}%`]);
 const secondsOption = seconds => [seconds, seconds < 60 ? `${seconds} ${t('seconds')}` : `${seconds / 60} ${t('minutes')}`];
 
 const MENU = [
-  { key: 'layout', label: t('layout'), options: [['split', t('layoutSplit')], ['full', t('layoutFull')], ['none', t('layoutNone')]] },
+  { key: 'layout', label: t('layout'), options: [['auto', t('layoutAuto')], ['split', t('layoutSplit')], ['full', t('layoutFull')], ['none', t('layoutNone')]] },
   { key: 'language', label: t('language'), options: [['pl', 'Polski'], ['en', 'English']] },
   { key: 'units', label: t('temperature'), options: [['C', '°C'], ['F', '°F']] },
   { key: 'clock24', label: t('clock'), options: [[true, t('clock24')], [false, t('clock12')]] },
@@ -397,6 +536,7 @@ const MENU = [
   { key: 'nightFrom', label: t('nightFrom'), options: QUARTER_HOURS },
   { key: 'nightUntil', label: t('nightUntil'), options: QUARTER_HOURS },
   { key: 'brightnessDay', label: t('brightnessDay'), options: percentOptions([100, 90, 80, 70, 60, 50, 40]) },
+  { key: 'brightnessDark', label: t('brightnessDark'), options: percentOptions([100, 90, 80, 70, 60, 50, 40, 30]) },
   { key: 'brightnessNight', label: t('brightnessNight'), options: percentOptions([60, 50, 40, 30, 20, 10]) },
   ...(window.GooglePhotos ? [{ label: t('googlePhotos'), action: () => GooglePhotos.openSetup(), value: t('open') }] : []),
 ];
@@ -481,7 +621,7 @@ function setUpRemote() {
 
 function start() {
   document.documentElement.lang = CFG.language;
-  document.body.classList.add(`layout-${CFG.layout}`);
+  setLayout(CFG.layout === 'auto' ? 'split' : CFG.layout, mirroredNow());
   applyNight();
   renderClock();
   renderWeather(store.get('weather'));
@@ -496,14 +636,15 @@ function start() {
   loadNews();
 
   setInterval(renderClock, 1000);
-  setInterval(() => { renderAgenda(); applyNight(); }, 60 * 1000);
+  setInterval(() => { renderAgenda(); applyNight(); refreshPhotolessLayout(); }, 60 * 1000);
   setInterval(showNextPhoto, CFG.photoSeconds * 1000);
   setInterval(shiftUi, 5 * 60 * 1000);
   setInterval(refreshPhotoList, 10 * 60 * 1000);
   setInterval(loadWeather, 15 * 60 * 1000);
   setInterval(loadCalendar, 10 * 60 * 1000);
   setInterval(loadNews, 30 * 60 * 1000);
-  window.addEventListener('resize', fitAgendaToCard);
+  window.addEventListener('resize', fitCards);
+  scheduleNightlyReload();
 }
 
 start();

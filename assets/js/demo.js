@@ -1,8 +1,16 @@
 'use strict';
 
 const DEMO_PHOTOS = [
-  { url: 'demo/dusk.svg', palette: { tint: 'hsl(320 30% 17%)', tintDeep: 'hsl(320 30% 8%)', accent: 'hsl(28 85% 72%)' } },
-  { url: 'demo/lake.svg', palette: { tint: 'hsl(170 30% 17%)', tintDeep: 'hsl(170 30% 8%)', accent: 'hsl(176 60% 72%)' } },
+  {
+    url: 'demo/dusk.svg',
+    analysis: { faces: 0, portrait: false },
+    palette: { tint: 'hsl(320 30% 17%)', tintDeep: 'hsl(320 30% 8%)', accent: 'hsl(28 85% 72%)' },
+  },
+  {
+    url: 'demo/lake.svg',
+    analysis: { faces: 1, focusX: 0.3, focusY: 0.6, portrait: false },
+    palette: { tint: 'hsl(170 30% 17%)', tintDeep: 'hsl(170 30% 8%)', accent: 'hsl(176 60% 72%)' },
+  },
 ];
 
 function demoWeather() {
@@ -19,6 +27,8 @@ function demoWeather() {
       temperature_2m_max: [4.4, 6.1, 1.2],
       temperature_2m_min: [-1.2, 2.3, -3.8],
       precipitation_probability_max: [20, 70, 40],
+      sunrise: [`${day(0)}T07:21`, `${day(1)}T07:22`, `${day(2)}T07:24`],
+      sunset: [`${day(0)}T15:34`, `${day(1)}T15:33`, `${day(2)}T15:33`],
     },
   };
 }

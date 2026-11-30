@@ -17,8 +17,11 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /** Finds the photos to show and turns each into a screen-sized file plus its palette. */
 final class PhotoLibrary {
@@ -29,6 +32,7 @@ final class PhotoLibrary {
     private static final int KEPT_SCALED = 300;
 
     private final Context context;
+    private final Map<String, String> prepared = Collections.synchronizedMap(new RecentResults());
 
     PhotoLibrary(Context context) {
         this.context = context;
@@ -45,12 +49,31 @@ final class PhotoLibrary {
         return urls;
     }
 
-    /** A displayable file URL and the photo's palette, as JSON: {src, tint, tintDeep, accent}. */
+    /**
+     * A displayable file URL with the photo's palette and analysis, as JSON:
+     * {src, tint, tintDeep, accent, faces, focusX, focusY, portrait}, or {skip, reason}
+     * for a weak photo from the user's own folders.
+     */
     String prepare(String url) throws IOException {
-        File source = url.startsWith("file://") ? new File(url.substring("file://".length())) : download(url);
+        boolean ownPhoto = url.startsWith("file://");
+        File source = ownPhoto ? new File(url.substring("file://".length())) : download(url);
+        String key = source.getAbsolutePath() + source.lastModified();
+        String cached = prepared.get(key);
+        if (cached != null) return cached;
+        String result = describe(source, ownPhoto);
+        prepared.put(key, result);
+        return result;
+    }
+
+    private String describe(File source, boolean ownPhoto) throws IOException {
         File display = fitToScreen(source);
-        JSONObject result = paletteOf(display);
+        PhotoAnalysis analysis = PhotoAnalysis.of(display);
         try {
+            String rejection = ownPhoto ? analysis.rejectionReason(source) : null;
+            if (rejection != null) return new JSONObject().put("skip", true).put("reason", rejection).toString();
+            JSONObject result = analysis.toJson();
+            JSONObject palette = paletteOf(display);
+            for (String name : new String[] {"tint", "tintDeep", "accent"}) result.put(name, palette.get(name));
             return result.put("src", "file://" + display.getAbsolutePath()).toString();
         } catch (JSONException e) {
             throw new IllegalStateException(e);
@@ -174,6 +197,17 @@ final class PhotoLibrary {
             return hex.toString();
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    private static final class RecentResults extends LinkedHashMap<String, String> {
+        RecentResults() {
+            super(64, 0.75f, true);
+        }
+
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, String> eldest) {
+            return size() > KEPT_SCALED;
         }
     }
 }
