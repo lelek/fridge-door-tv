@@ -34,3 +34,14 @@ file from a USB stick (newer Android versions block access to the app's folder).
 - Whether a screensaver set over ADB survives a reboot and Google TV updates on Android 14.
 - Whether Google accepts a hobby app in the Ambient API review (we find out in step 11).
 - Whether sleeping the box at night turns the Sony off through HDMI-CEC.
+
+## Ideas to schedule
+
+- Automatic layout: split when the photo shows faces (`android.media.FaceDetector`) or is portrait, full photo otherwise; crop the tile around faces.
+- Mirror the layout every hour (photo and cards swap sides) to spread wear across the screen.
+- Brightness that follows sunrise and sunset between a minimum and a maximum; an hourly profile editable on the configuration page.
+- Small sunrise, sunset and moon phase line (moon phase computed locally).
+- "Postcard from the world": one live webcam image from somewhere in the world; source to choose.
+- Let the TV switch off at night through HDMI-CEC instead of only dimming.
+- Skip weak photos (too small, almost black, screenshots); prepare the next photo in advance.
+- Reload the page once a night; show tomorrow first in the evening.
