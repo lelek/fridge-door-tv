@@ -8,7 +8,7 @@ import java.util.Map;
 
 /** OAuth 2.0 for TVs and limited-input devices. */
 final class OAuthClient {
-    static final String SCOPE = "https://www.googleapis.com/auth/photosambient.mediaitems";
+    static final String SCOPE = "https://www.googleapis.com/auth/photospicker.mediaitems.readonly";
 
     private static final String DEVICE_CODE_URL = "https://oauth2.googleapis.com/device/code";
     private static final String TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -23,8 +23,8 @@ final class OAuthClient {
     }
 
     /**
-     * state carries the Ambient API's device-creation request, so Google sends the user
-     * straight on to album selection after sign-in. The Ambient docs show this call as JSON.
+     * state carries the requestId of the first picking session, so Google sends the user
+     * straight on to the picker after sign-in. Google's photo docs show this call as JSON.
      */
     DeviceCode requestDeviceCode(String state) throws IOException {
         Map<String, String> request = new HashMap<>();

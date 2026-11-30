@@ -6,13 +6,16 @@ import net.gebarowski.fridgedoor.R;
 final class SyncProblem {
     static final SyncProblem NONE = new SyncProblem("NONE", 0);
     static final SyncProblem NO_CLIENT = new SyncProblem("NO_CLIENT", R.string.gp_problem_no_client);
-    static final SyncProblem NO_ALBUMS = new SyncProblem("NO_ALBUMS", R.string.gp_problem_no_albums);
+    static final SyncProblem SIGN_IN_REFUSED = new SyncProblem("SIGN_IN_REFUSED", R.string.gp_problem_sign_in_refused);
+    static final SyncProblem NOT_ALLOWED = new SyncProblem("NOT_ALLOWED", R.string.gp_problem_not_allowed);
+    static final SyncProblem NO_GOOGLE_PHOTOS = new SyncProblem("NO_GOOGLE_PHOTOS", R.string.gp_problem_no_google_photos);
     static final SyncProblem NO_PHOTOS = new SyncProblem("NO_PHOTOS", R.string.gp_problem_no_photos);
-    static final SyncProblem DEVICE_REMOVED = new SyncProblem("DEVICE_REMOVED", R.string.gp_problem_device_removed);
+    static final SyncProblem PICKING_EXPIRED = new SyncProblem("PICKING_EXPIRED", R.string.gp_problem_picking_expired);
     static final SyncProblem ACCESS_REVOKED = new SyncProblem("ACCESS_REVOKED", R.string.gp_problem_access_revoked);
     static final SyncProblem NETWORK = new SyncProblem("NETWORK", R.string.gp_problem_network);
 
-    private static final SyncProblem[] ALL = {NONE, NO_CLIENT, NO_ALBUMS, NO_PHOTOS, DEVICE_REMOVED, ACCESS_REVOKED, NETWORK};
+    private static final SyncProblem[] ALL = {
+            NONE, NO_CLIENT, SIGN_IN_REFUSED, NOT_ALLOWED, NO_GOOGLE_PHOTOS, NO_PHOTOS, PICKING_EXPIRED, ACCESS_REVOKED, NETWORK};
 
     final String name;
     final int message;
@@ -32,9 +35,10 @@ final class SyncProblem {
     static SyncProblem of(Exception e) {
         if (!(e instanceof GoogleApiException)) return NETWORK;
         GoogleApiException api = (GoogleApiException) e;
-        if (api.is("FAILED_PRECONDITION")) return NO_ALBUMS;
-        if (api.is("NOT_FOUND")) return DEVICE_REMOVED;
+        if (api.is("access_denied")) return SIGN_IN_REFUSED;
         if (api.is("invalid_grant") || api.httpCode == 401) return ACCESS_REVOKED;
+        if (api.is("PERMISSION_DENIED") || api.is("invalid_client") || api.is("invalid_scope")) return NOT_ALLOWED;
+        if (api.is("FAILED_PRECONDITION")) return NO_GOOGLE_PHOTOS;
         return NETWORK;
     }
 }

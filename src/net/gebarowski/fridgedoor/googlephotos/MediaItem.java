@@ -4,22 +4,22 @@ import org.json.JSONObject;
 
 final class MediaItem {
     final String id;
+    final String type;
     final String baseUrl;
-    final String mimeType;
 
-    private MediaItem(String id, String baseUrl, String mimeType) {
+    private MediaItem(String id, String type, String baseUrl) {
         this.id = id;
+        this.type = type;
         this.baseUrl = baseUrl;
-        this.mimeType = mimeType;
     }
 
     static MediaItem from(JSONObject json) {
         JSONObject file = json.optJSONObject("mediaFile");
-        if (file == null) file = new JSONObject();
-        return new MediaItem(json.optString("id"), file.optString("baseUrl"), file.optString("mimeType"));
+        String baseUrl = file == null ? "" : file.optString("baseUrl");
+        return new MediaItem(json.optString("id"), json.optString("type"), baseUrl);
     }
 
     boolean isPhoto() {
-        return !id.isEmpty() && !baseUrl.isEmpty() && mimeType.startsWith("image/");
+        return "PHOTO".equals(type) && !id.isEmpty() && !baseUrl.isEmpty();
     }
 }

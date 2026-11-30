@@ -4,37 +4,23 @@ import android.content.Context;
 import android.util.Log;
 import java.io.IOException;
 
-/** Removes this TV from the user's Google Photos, revokes access and forgets everything local. */
+/** Revokes the TV's access to Google Photos and forgets the account and its photos. */
 final class SignOut {
-    private interface RemoteStep {
-        void run() throws IOException;
-    }
-
     private SignOut() {}
 
     static void run(Context ctx) {
         AccountStore store = new AccountStore(ctx);
         ClientConfig client = ClientConfig.load(ctx);
-        if (client != null && !store.refreshToken().isEmpty()) {
-            OAuthClient oauth = new OAuthClient(client);
-            tryRemotely("delete the Ambient device", () -> deleteDevice(store, oauth));
-            tryRemotely("revoke the token", () -> oauth.revoke(store.refreshToken()));
-        }
+        if (client != null && !store.refreshToken().isEmpty()) revoke(new OAuthClient(client), store.refreshToken());
         store.clear();
-        PhotoSync.deleteAll(ctx);
+        PhotoImport.deleteAll(ctx);
     }
 
-    private static void deleteDevice(AccountStore store, OAuthClient oauth) throws IOException {
-        if (store.deviceId().isEmpty()) return;
-        String accessToken = new AccessTokens(store, oauth).current();
-        new AmbientClient(accessToken).deleteDevice(store.deviceId());
-    }
-
-    private static void tryRemotely(String what, RemoteStep step) {
+    private static void revoke(OAuthClient oauth, String refreshToken) {
         try {
-            step.run();
+            oauth.revoke(refreshToken);
         } catch (IOException e) {
-            Log.w("FridgeDoor", "Google sign-out could not " + what + ": " + e.getMessage());
+            Log.w("FridgeDoor", "Google sign-out was only local: " + e.getMessage());
         }
     }
 }

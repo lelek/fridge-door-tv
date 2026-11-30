@@ -1,11 +1,13 @@
 package net.gebarowski.fridgedoor.googlephotos;
 
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import net.gebarowski.fridgedoor.R;
@@ -15,9 +17,11 @@ final class SetupScreen {
     private static final int BACKGROUND = Color.rgb(17, 20, 24);
     private static final int BRIGHT = Color.WHITE;
     private static final int SOFT = Color.rgb(200, 204, 210);
+    private static final int QR_TARGET_PX = 440;
+    private static final int QR_QUIET_ZONE_MODULES = 4;
 
     final LinearLayout root;
-    final Button syncButton;
+    final Button chooseButton;
     final Button signOutButton;
     final Button retryButton;
 
@@ -26,6 +30,8 @@ final class SetupScreen {
     private final TextView url;
     private final TextView codeLabel;
     private final TextView code;
+    private final ImageView qr;
+    private final TextView link;
     private final LinearLayout buttons;
 
     SetupScreen(Context ctx) {
@@ -34,25 +40,30 @@ final class SetupScreen {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER);
         root.setBackgroundColor(BACKGROUND);
-        int padding = dp(64);
-        root.setPadding(padding, padding, padding, padding);
+        int padding = dp(32);
+        root.setPadding(padding * 2, padding, padding * 2, padding);
 
-        root.addView(text(R.string.gp_title, 44, BRIGHT, Typeface.DEFAULT_BOLD));
-        message = text(0, 30, SOFT, Typeface.DEFAULT);
-        url = text(0, 44, BRIGHT, Typeface.DEFAULT_BOLD);
-        codeLabel = text(R.string.gp_enter_code, 30, SOFT, Typeface.DEFAULT);
-        code = text(0, 80, BRIGHT, Typeface.MONOSPACE);
+        root.addView(text(R.string.gp_title, 44, BRIGHT));
+        message = text(0, 30, SOFT);
+        url = text(0, 44, BRIGHT);
+        codeLabel = text(R.string.gp_enter_code, 30, SOFT);
+        code = text(0, 80, BRIGHT);
         code.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         code.setLetterSpacing(0.1f);
+        qr = new ImageView(ctx);
+        qr.setScaleType(ImageView.ScaleType.CENTER);
+        link = text(0, 20, SOFT);
         root.addView(message);
         root.addView(url);
         root.addView(codeLabel);
         root.addView(code);
+        root.addView(qr);
+        root.addView(link);
 
         buttons = new LinearLayout(ctx);
         buttons.setGravity(Gravity.CENTER);
         buttons.setPadding(0, dp(32), 0, 0);
-        syncButton = button(R.string.gp_sync_now);
+        chooseButton = button(R.string.gp_choose_photos);
         signOutButton = button(R.string.gp_sign_out);
         retryButton = button(R.string.gp_try_again);
         root.addView(buttons);
@@ -61,7 +72,7 @@ final class SetupScreen {
     void showMessage(CharSequence text) {
         message.setText(text);
         show(message);
-        hide(url, codeLabel, code, buttons);
+        hide(url, codeLabel, code, qr, link, buttons);
     }
 
     void showCode(String verificationUrl, String userCode) {
@@ -69,12 +80,20 @@ final class SetupScreen {
         url.setText(withoutScheme(verificationUrl));
         code.setText(userCode);
         show(message, url, codeLabel, code);
-        hide(buttons);
+        hide(qr, link, buttons);
+    }
+
+    void showPicker(String pickerUri) {
+        message.setText(ctx.getString(R.string.gp_scan_to_pick, PhotoImport.MAX_PHOTOS));
+        qr.setImageBitmap(qrBitmap(QrCode.encode(pickerUri)));
+        link.setText(withoutScheme(pickerUri));
+        show(message, qr, link);
+        hide(url, codeLabel, code, buttons);
     }
 
     void showStatus(CharSequence text) {
         showMessage(text);
-        showButtons(syncButton, signOutButton);
+        showButtons(chooseButton, signOutButton);
     }
 
     void showProblem(CharSequence text) {
@@ -89,18 +108,34 @@ final class SetupScreen {
         visible[0].requestFocus();
     }
 
+    private static Bitmap qrBitmap(QrCode code) {
+        int modules = code.size + 2 * QR_QUIET_ZONE_MODULES;
+        int scale = Math.max(1, QR_TARGET_PX / modules);
+        int side = modules * scale;
+        int[] pixels = new int[side * side];
+        for (int y = 0; y < side; y++) {
+            for (int x = 0; x < side; x++) {
+                int moduleX = x / scale - QR_QUIET_ZONE_MODULES;
+                int moduleY = y / scale - QR_QUIET_ZONE_MODULES;
+                boolean inCode = moduleX >= 0 && moduleX < code.size && moduleY >= 0 && moduleY < code.size;
+                pixels[y * side + x] = inCode && code.isDark(moduleX, moduleY) ? Color.BLACK : Color.WHITE;
+            }
+        }
+        return Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888);
+    }
+
     private static String withoutScheme(String url) {
         return url.replaceFirst("^https?://", "");
     }
 
-    private TextView text(int stringRes, int sp, int color, Typeface typeface) {
+    private TextView text(int stringRes, int sp, int color) {
         TextView view = new TextView(ctx);
         if (stringRes != 0) view.setText(stringRes);
         view.setTextSize(sp);
         view.setTextColor(color);
-        view.setTypeface(typeface);
+        if (color == BRIGHT) view.setTypeface(Typeface.DEFAULT_BOLD);
         view.setGravity(Gravity.CENTER);
-        view.setPadding(0, dp(8), 0, dp(8));
+        view.setPadding(0, dp(6), 0, dp(6));
         return view;
     }
 

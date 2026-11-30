@@ -10,28 +10,28 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * One background thread for every sync and sign-out, so they never overlap. Syncs run while
- * the dashboard is alive: at start and every few hours, which keeps the device far below
- * the Ambient API limit of 240 list requests a day.
+ * One background thread for every import and sign-out, so they never overlap. While the
+ * dashboard runs it also finishes, now and then, a pick the user completed on the phone
+ * after leaving the setup screen.
  */
 final class SyncWorker {
-    private static final long SYNC_PERIOD_HOURS = 3;
+    private static final long CHECK_PERIOD_MINUTES = 15;
     private static final ScheduledExecutorService THREAD = Executors.newSingleThreadScheduledExecutor();
     private static final AtomicBoolean periodicStarted = new AtomicBoolean();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private SyncWorker() {}
 
-    static void startPeriodicSync(Context ctx) {
+    static void startPeriodicImport(Context ctx) {
         if (!periodicStarted.compareAndSet(false, true)) return;
         Context app = ctx.getApplicationContext();
-        THREAD.scheduleWithFixedDelay(() -> sync(app), 0, SYNC_PERIOD_HOURS, TimeUnit.HOURS);
+        THREAD.scheduleWithFixedDelay(() -> importPicked(app), 0, CHECK_PERIOD_MINUTES, TimeUnit.MINUTES);
     }
 
-    static void syncNow(Context ctx, Runnable onDoneOnMainThread) {
+    static void importNow(Context ctx, Runnable onDoneOnMainThread) {
         Context app = ctx.getApplicationContext();
         THREAD.execute(() -> {
-            sync(app);
+            importPicked(app);
             MAIN.post(onDoneOnMainThread);
         });
     }
@@ -44,11 +44,11 @@ final class SyncWorker {
         });
     }
 
-    private static void sync(Context app) {
+    private static void importPicked(Context app) {
         try {
-            new PhotoSync(app).run();
+            new PhotoImport(app).run();
         } catch (RuntimeException e) {
-            Log.e("FridgeDoor", "Google Photos sync crashed", e);
+            Log.e("FridgeDoor", "Google Photos import crashed", e);
         }
     }
 }
