@@ -15,9 +15,7 @@ final class PhoneConfig {
                 .put("lat", config.opt("lat"))
                 .put("lon", config.opt("lon"))
                 .put("calendarCount", calendars == null ? 0 : calendars.length())
-                .put("rssUrls", config.optJSONArray("rssUrls") == null ? new JSONArray() : config.getJSONArray("rssUrls"))
-                .put("googleClientId", config.optString("googleClientId"))
-                .put("googleClientSecretSet", !config.optString("googleClientSecret").isEmpty());
+                .put("rssUrls", config.optJSONArray("rssUrls") == null ? new JSONArray() : config.getJSONArray("rssUrls"));
     }
 
     static JSONObject changes(JSONObject request) throws JSONException {
@@ -31,9 +29,6 @@ final class PhoneConfig {
         if (request.optBoolean("clearCalendars")) changes.put("icsUrls", new JSONArray());
         JSONArray calendars = webUrls(request.optJSONArray("icsUrls"));
         if (calendars.length() > 0) changes.put("icsUrls", calendars);
-        if (request.has("googleClientId")) changes.put("googleClientId", request.getString("googleClientId").trim());
-        String secret = request.optString("googleClientSecret").trim();
-        if (!secret.isEmpty()) changes.put("googleClientSecret", secret);
         return changes;
     }
 

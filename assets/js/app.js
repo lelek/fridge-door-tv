@@ -598,7 +598,6 @@ const MENU = [
   { key: 'brightnessDark', label: t('brightnessDark'), options: percentOptions([100, 90, 80, 70, 60, 50, 40, 30]) },
   { key: 'brightnessNight', label: t('brightnessNight'), options: percentOptions([60, 50, 40, 30, 20, 10]) },
   ...(isAndroid ? [{ label: t('configPage'), action: openConfigPage, value: t('open') }] : []),
-  ...(window.GooglePhotos ? [{ label: t('googlePhotos'), action: () => GooglePhotos.openSetup(), value: t('open') }] : []),
 ];
 
 let selectedRow = 0;
