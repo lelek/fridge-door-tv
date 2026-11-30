@@ -679,7 +679,6 @@ function closeConfigPage() {
   $('config-page').hidden = true;
 }
 
-window.__configSaved = () => location.reload();
 window.__configClosed = () => { $('config-page').hidden = true; };
 
 function handleMenuKey(event) {
