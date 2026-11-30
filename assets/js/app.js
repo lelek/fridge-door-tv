@@ -85,6 +85,7 @@ const ICONS = {
   rain: `<path d="${CLOUD_HIGH}"/><path d="M9 17l-1 3M13 17l-1 3M17 17l-1 3"/>`,
   snow: `<path d="${CLOUD_HIGH}"/><path d="M9 18h.01M13 18h.01M17 18h.01M11 21h.01M15 21h.01" stroke-width="2.6"/>`,
   storm: `<path d="${CLOUD_HIGH}"/><path d="M13 14l-2.5 4h3L11 22"/>`,
+  place: '<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
   sunrise: '<path d="M4 18h16M7 18a5 5 0 0 1 10 0"/><path d="M12 3v5M9.5 5.5L12 3l2.5 2.5"/>',
   sunset: '<path d="M4 18h16M7 18a5 5 0 0 1 10 0"/><path d="M12 8V3M9.5 5.5L12 8l2.5-2.5"/>',
   news: '<path d="M5 5h11v14H7a2 2 0 0 1-2-2V5zM16 9h3v8a2 2 0 0 1-2 2h-1M8 9h5M8 12h5M8 15h3"/>',
@@ -183,7 +184,9 @@ function renderWeather(weather) {
 function skyLine(daily) {
   const sunrise = new Date(daily.sunrise[0]), sunset = new Date(daily.sunset[0]);
   const moon = moonPhase(new Date());
-  return `<span class="sky-item">${icon('sunrise')}${formatTime(sunrise)}</span>` +
+  const city = DEMO ? DEMO_CITY : CFG.city;
+  return (city ? `<span class="sky-item">${icon('place')}${escapeHtml(city)}</span>` : '') +
+    `<span class="sky-item">${icon('sunrise')}${formatTime(sunrise)}</span>` +
     `<span class="sky-item">${icon('sunset')}${formatTime(sunset)}</span>` +
     `<span class="sky-item">${moonIcon(moon.fraction)}${escapeHtml(t(moon.name))}</span>`;
 }
