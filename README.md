@@ -13,7 +13,7 @@ It works as an app started from the remote and as the TV's screensaver.
 
 - Several layouts: full-screen photo, photo as a half-screen tile, or no photo.
 - Colours that adapt to the photo on screen.
-- Photos from Google Photos albums (Ambient API, QR sign-in), with a local folder as fallback.
+- Photos sent from your phone (local or Google Photos) on the configuration page, with a local folder as fallback.
 - Weather now and for three days ([Open-Meteo](https://open-meteo.com), no key).
 - A Google calendar through its secret iCal address.
 - News from RSS feeds.

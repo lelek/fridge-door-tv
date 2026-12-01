@@ -10,7 +10,7 @@ import java.nio.file.Files;
 import java.util.Iterator;
 
 /**
- * The household's configuration: location, calendars, feeds, Google client. Values entered on
+ * The household's configuration: location, calendars, feeds. Values entered on
  * the phone configuration page override a config.json pushed with adb.
  */
 public final class DeviceConfig {

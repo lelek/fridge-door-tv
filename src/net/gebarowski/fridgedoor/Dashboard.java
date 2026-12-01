@@ -46,7 +46,6 @@ final class Dashboard {
             }
         });
         web.addJavascriptInterface(new Bridge(ctx, web, window, interactive), "Android");
-        web.addJavascriptInterface(new net.gebarowski.fridgedoor.googlephotos.GooglePhotosBridge(ctx), "GooglePhotos");
         web.loadUrl("file:///android_asset/index.html" + (settings ? "#settings" : ""));
         return web;
     }
@@ -102,6 +101,11 @@ final class Dashboard {
             web.post(() -> web.evaluateJavascript(js, null));
         }
 
+        /** location.reload() called from evaluateJavascript does nothing in this WebView; WebView.reload() works. */
+        private void reloadPage() {
+            web.post(web::reload);
+        }
+
         private static final class ConfigPageListener implements ConfigServer.Listener {
             private final Bridge bridge;
 
@@ -111,7 +115,8 @@ final class Dashboard {
 
             @Override
             public void onSaved() {
-                bridge.callPage("window.__configSaved && window.__configSaved()");
+                bridge.callPage("window.__configClosed && window.__configClosed()");
+                bridge.reloadPage();
             }
 
             @Override

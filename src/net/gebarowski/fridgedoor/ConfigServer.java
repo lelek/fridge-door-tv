@@ -6,11 +6,13 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -21,9 +23,10 @@ import java.util.Collections;
 import java.util.Locale;
 
 /**
- * A short-lived web page on the home network where a phone enters the configuration.
- * It runs only when started from the TV, needs the one-time code shown there, and stops
- * after a save, after five minutes without requests, or after repeated wrong codes.
+ * A short-lived web page on the home network where a phone enters the configuration and
+ * sends photos. It runs only when started from the TV, needs the one-time code shown there,
+ * and stops after a save, after repeated wrong codes, after IDLE_MS without requests (the open
+ * page asks every half minute while it is on screen) or MAX_OPEN_MS after it started.
  */
 final class ConfigServer {
     interface Listener {
@@ -33,11 +36,16 @@ final class ConfigServer {
     }
 
     private static final int PREFERRED_PORT = 8642;
-    private static final int IDLE_MS = 5 * 60 * 1000;
+    private static final int IDLE_MS = 15 * 60 * 1000;
+    private static final long MAX_OPEN_MS = 60 * 60 * 1000;
     private static final int MAX_WRONG_CODES = 5;
     private static final int MAX_HEADER_BYTES = 16 * 1024;
     private static final int MAX_BODY_BYTES = 64 * 1024;
+    private static final int RECEIVE_BUFFER_BYTES = 1024 * 1024;
     private static final String TAG = "FridgeDoor";
+    private static final String PHOTOS_PATH = "/api/photos";
+    private static final String THUMBNAILS_PATH = "/api/thumbnails/";
+    private static final String SESSION_PATH = "/api/session";
 
     private static ConfigServer running;
 
@@ -45,13 +53,13 @@ final class ConfigServer {
     private final Listener listener;
     private final ServerSocket socket;
     private final String code;
+    private final long closesAt = System.currentTimeMillis() + MAX_OPEN_MS;
     private int wrongCodes;
 
     private ConfigServer(Context context, Listener listener) throws IOException {
         this.context = context.getApplicationContext();
         this.listener = listener;
         this.socket = openSocket();
-        this.socket.setSoTimeout(IDLE_MS);
         this.code = String.format(Locale.ROOT, "%06d", new SecureRandom().nextInt(1_000_000));
     }
 
@@ -76,15 +84,29 @@ final class ConfigServer {
 
     private static ServerSocket openSocket() throws IOException {
         try {
-            return new ServerSocket(PREFERRED_PORT);
+            return openSocket(PREFERRED_PORT);
         } catch (IOException portTaken) {
-            return new ServerSocket(0);
+            return openSocket(0);
         }
+    }
+
+    /**
+     * The receive buffer must be set before binding: it decides the TCP window the phone may
+     * fill. With the default one, photo uploads ran at about 1 MB/s on this box.
+     */
+    private static ServerSocket openSocket(int port) throws IOException {
+        ServerSocket socket = new ServerSocket();
+        socket.setReceiveBufferSize(RECEIVE_BUFFER_BYTES);
+        socket.bind(new InetSocketAddress(port));
+        return socket;
     }
 
     private void serve() {
         try {
             while (!socket.isClosed()) {
+                long openFor = openForMs();
+                if (openFor <= 0) throw new SocketTimeoutException("open too long");
+                socket.setSoTimeout((int) Math.min(IDLE_MS, openFor));
                 try (Socket client = socket.accept()) {
                     client.setSoTimeout(15000);
                     handle(client);
@@ -107,31 +129,103 @@ final class ConfigServer {
         }
         if (request.method.equals("GET") && (request.path.equals("/") || request.path.equals("/index.html"))) {
             respond(client, 200, "text/html; charset=utf-8", asset("config/index.html"));
-        } else if (request.path.equals("/api/config")) {
-            handleApi(client, request);
+        } else if (request.path.startsWith("/api/")) {
+            if (hasCode(client, request)) handleApi(client, request);
         } else {
             respond(client, 404, "text/plain", "not found");
         }
     }
 
+    private boolean hasCode(Socket client, Request request) throws IOException {
+        if (code.equals(request.header("x-code"))) return true;
+        respond(client, 403, "application/json", "{\"error\":\"wrong code\"}");
+        if (++wrongCodes >= MAX_WRONG_CODES) finish(false);
+        return false;
+    }
+
     private void handleApi(Socket client, Request request) throws IOException {
-        if (!code.equals(request.header("x-code"))) {
-            respond(client, 403, "application/json", "{\"error\":\"wrong code\"}");
-            if (++wrongCodes >= MAX_WRONG_CODES) finish(false);
+        try {
+            if (request.path.equals(SESSION_PATH)) sendSession(client);
+            else if (request.path.equals("/api/config")) handleConfig(client, request);
+            else if (request.path.equals(PHOTOS_PATH) || request.path.startsWith(PHOTOS_PATH + "/")) handlePhotos(client, request);
+            else if (request.path.startsWith(THUMBNAILS_PATH)) sendThumbnail(client, request.path.substring(THUMBNAILS_PATH.length()));
+            else respond(client, 404, "text/plain", "not found");
+        } catch (JSONException invalid) {
+            respond(client, 400, "application/json", JSONObject.quote(invalid.getMessage()));
+        } catch (RuntimeException bug) {
+            Log.e(TAG, "configuration page request failed", bug);
+            respond(client, 500, "text/plain", "internal error");
+        }
+    }
+
+    private long openForMs() {
+        return closesAt - System.currentTimeMillis();
+    }
+
+    /** {idleMs, openForMs}: the page shows when it closes, and asking keeps it open. */
+    private void sendSession(Socket client) throws IOException, JSONException {
+        JSONObject session = new JSONObject().put("idleMs", IDLE_MS).put("openForMs", openForMs());
+        respond(client, 200, "application/json", session.toString());
+    }
+
+    private void handleConfig(Socket client, Request request) throws IOException, JSONException {
+        if (request.method.equals("GET")) {
+            respond(client, 200, "application/json", PhoneConfig.publicView(DeviceConfig.load(context)).toString());
+        } else if (request.method.equals("POST")) {
+            DeviceConfig.saveChanges(context, PhoneConfig.changes(new JSONObject(request.bodyText())));
+            respond(client, 200, "application/json", "{\"saved\":true}");
+            finish(true);
+        } else {
+            respond(client, 405, "text/plain", "method not allowed");
+        }
+    }
+
+    /** GET lists, POST ?name= adds one photo, DELETE /api/photos/{name} removes one, DELETE /api/photos removes all. */
+    private void handlePhotos(Socket client, Request request) throws IOException, JSONException {
+        PhonePhotos photos = new PhonePhotos(context);
+        String name = request.path.startsWith(PHOTOS_PATH + "/") ? request.path.substring(PHOTOS_PATH.length() + 1) : "";
+        if (request.method.equals("GET") && name.isEmpty()) {
+            respond(client, 200, "application/json", photos.list().toString());
+        } else if (request.method.equals("POST") && name.isEmpty()) {
+            addPhoto(client, photos, request);
+        } else if (request.method.equals("DELETE") && name.isEmpty()) {
+            photos.deleteAll();
+            respond(client, 200, "application/json", "{\"deleted\":true}");
+        } else if (request.method.equals("DELETE") && PhonePhotos.isValidName(name)) {
+            photos.delete(name);
+            respond(client, 200, "application/json", "{\"deleted\":true}");
+        } else {
+            respond(client, 400, "text/plain", "bad photo request");
+        }
+    }
+
+    private static void addPhoto(Socket client, PhonePhotos photos, Request request) throws IOException {
+        File upload = photos.receive(request.bodyStream, request.bodyLength);
+        String name = request.queryParameter("name");
+        if (!PhonePhotos.isValidName(name)) {
+            upload.delete();
+            respond(client, 400, "application/json", "{\"error\":\"bad name\"}");
             return;
         }
         try {
-            if (request.method.equals("GET")) {
-                respond(client, 200, "application/json", PhoneConfig.publicView(DeviceConfig.load(context)).toString());
-            } else if (request.method.equals("POST")) {
-                DeviceConfig.saveChanges(context, PhoneConfig.changes(new JSONObject(request.body)));
-                respond(client, 200, "application/json", "{\"saved\":true}");
-                finish(true);
-            } else {
-                respond(client, 405, "text/plain", "method not allowed");
-            }
-        } catch (JSONException invalid) {
-            respond(client, 400, "application/json", JSONObject.quote(invalid.getMessage()));
+            boolean added = photos.add(name, upload);
+            respond(client, 200, "application/json", "{\"added\":" + added + "}");
+        } catch (PhonePhotos.FullException full) {
+            respond(client, 409, "application/json", "{\"error\":\"full\"}");
+        } catch (IOException notAPhoto) {
+            respond(client, 400, "application/json", JSONObject.quote(notAPhoto.getMessage()));
+        }
+    }
+
+    private void sendThumbnail(Socket client, String name) throws IOException {
+        if (!PhonePhotos.isValidName(name)) {
+            respond(client, 400, "text/plain", "bad name");
+            return;
+        }
+        try {
+            respond(client, 200, "image/jpeg", new PhonePhotos(context).thumbnail(name));
+        } catch (IOException missing) {
+            respond(client, 404, "text/plain", "not found");
         }
     }
 
@@ -159,7 +253,10 @@ final class ConfigServer {
     }
 
     private static void respond(Socket client, int status, String type, String body) throws IOException {
-        byte[] content = body.getBytes(StandardCharsets.UTF_8);
+        respond(client, status, type, body.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void respond(Socket client, int status, String type, byte[] content) throws IOException {
         String head = "HTTP/1.1 " + status + " " + reason(status) + "\r\n"
                 + "Content-Type: " + type + "\r\n"
                 + "Content-Length: " + content.length + "\r\n"
@@ -177,6 +274,8 @@ final class ConfigServer {
             case 400: return "Bad Request";
             case 403: return "Forbidden";
             case 404: return "Not Found";
+            case 409: return "Conflict";
+            case 500: return "Internal Server Error";
             default: return "Method Not Allowed";
         }
     }
@@ -215,31 +314,58 @@ final class ConfigServer {
     private static final class Request {
         final String method;
         final String path;
+        final String query;
         final String headers;
-        final String body;
+        final InputStream bodyStream;
+        final int bodyLength;
+        private byte[] body = new byte[0];
 
-        private Request(String method, String path, String headers, String body) {
+        private Request(String method, String target, String headers, InputStream bodyStream) {
+            int queryStart = target.indexOf('?');
             this.method = method;
-            this.path = path;
+            this.path = queryStart < 0 ? target : target.substring(0, queryStart);
+            this.query = queryStart < 0 ? "" : target.substring(queryStart + 1);
             this.headers = headers;
-            this.body = body;
+            this.bodyStream = bodyStream;
+            String declaredLength = header("content-length");
+            this.bodyLength = Integer.parseInt(declaredLength.isEmpty() ? "0" : declaredLength);
         }
 
+        /** A photo upload stays in the stream, to be written straight to a file; other bodies are read here. */
         static Request read(InputStream in) throws IOException {
             String head = readHead(in);
             String[] requestLine = head.substring(0, head.indexOf("\r\n")).split(" ");
             if (requestLine.length < 2) throw new IllegalArgumentException("no request line");
-            String path = requestLine[1].replaceFirst("\\?.*$", "");
-            Request withoutBody = new Request(requestLine[0], path, head.toLowerCase(Locale.ROOT), "");
-            int length = Integer.parseInt(withoutBody.header("content-length").isEmpty() ? "0" : withoutBody.header("content-length"));
-            if (length < 0 || length > MAX_BODY_BYTES) throw new IllegalArgumentException("body too large");
+            Request request = new Request(requestLine[0], requestLine[1], head.toLowerCase(Locale.ROOT), in);
+            int limit = request.isPhotoUpload() ? PhonePhotos.MAX_UPLOAD_BYTES : MAX_BODY_BYTES;
+            if (request.bodyLength < 0 || request.bodyLength > limit) throw new IllegalArgumentException("body too large");
+            if (!request.isPhotoUpload()) request.body = readBody(in, request.bodyLength);
+            return request;
+        }
+
+        private boolean isPhotoUpload() {
+            return method.equals("POST") && path.equals(PHOTOS_PATH);
+        }
+
+        private static byte[] readBody(InputStream in, int length) throws IOException {
             byte[] body = new byte[length];
             for (int read = 0; read < length; ) {
                 int n = in.read(body, read, length - read);
                 if (n < 0) throw new IOException("body cut short");
                 read += n;
             }
-            return new Request(requestLine[0], path, withoutBody.headers, new String(body, StandardCharsets.UTF_8));
+            return body;
+        }
+
+        String bodyText() {
+            return new String(body, StandardCharsets.UTF_8);
+        }
+
+        String queryParameter(String name) {
+            for (String pair : query.split("&")) {
+                if (pair.startsWith(name + "=")) return pair.substring(name.length() + 1);
+            }
+            return "";
         }
 
         private static String readHead(InputStream in) throws IOException {

@@ -631,7 +631,6 @@ const MENU = [
   { key: 'brightnessDark', label: t('brightnessDark'), options: percentOptions([30, 40, 50, 60, 70, 80, 90, 100]), stops: true },
   { key: 'brightnessNight', label: t('brightnessNight'), options: percentOptions([10, 20, 30, 40, 50, 60]), stops: true },
   ...(isAndroid ? [{ label: t('configPage'), action: openConfigPage, value: t('open') }] : []),
-  ...(window.GooglePhotos ? [{ label: t('googlePhotos'), action: () => GooglePhotos.openSetup(), value: t('open') }] : []),
 ];
 
 let selectedRow = 0;
@@ -715,7 +714,6 @@ function closeConfigPage() {
   $('config-page').hidden = true;
 }
 
-window.__configSaved = () => location.reload();
 window.__configClosed = () => { $('config-page').hidden = true; };
 
 function handleMenuKey(event) {
