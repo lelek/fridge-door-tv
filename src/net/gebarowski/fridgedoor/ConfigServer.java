@@ -11,6 +11,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -37,6 +38,7 @@ final class ConfigServer {
     private static final int MAX_WRONG_CODES = 5;
     private static final int MAX_HEADER_BYTES = 16 * 1024;
     private static final int MAX_BODY_BYTES = 64 * 1024;
+    private static final int RECEIVE_BUFFER_BYTES = 1024 * 1024;
     private static final String TAG = "FridgeDoor";
     private static final String PHOTOS_PATH = "/api/photos";
     private static final String THUMBNAILS_PATH = "/api/thumbnails/";
@@ -78,10 +80,21 @@ final class ConfigServer {
 
     private static ServerSocket openSocket() throws IOException {
         try {
-            return new ServerSocket(PREFERRED_PORT);
+            return openSocket(PREFERRED_PORT);
         } catch (IOException portTaken) {
-            return new ServerSocket(0);
+            return openSocket(0);
         }
+    }
+
+    /**
+     * The receive buffer must be set before binding: it decides the TCP window the phone may
+     * fill. With the default one, photo uploads ran at about 1 MB/s on this box.
+     */
+    private static ServerSocket openSocket(int port) throws IOException {
+        ServerSocket socket = new ServerSocket();
+        socket.setReceiveBufferSize(RECEIVE_BUFFER_BYTES);
+        socket.bind(new InetSocketAddress(port));
+        return socket;
     }
 
     private void serve() {
