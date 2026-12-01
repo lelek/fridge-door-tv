@@ -4,6 +4,7 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.ImageDecoder;
+import android.util.Log;
 import android.util.Size;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -18,8 +19,12 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
 import java.util.regex.Pattern;
 
 /**
@@ -44,6 +49,18 @@ final class PhonePhotos {
     private static final Set<String> HEIC_BRANDS = new HashSet<>(Arrays.asList(
             "heic", "heix", "heim", "heis", "hevc", "hevx", "hevm", "hevs", "mif1", "msf1"));
     private static final Pattern NAME = Pattern.compile("[0-9a-f]{8,40}\\.jpg");
+    private static final String TAG = "FridgeDoor";
+    private static final String QUEUED_SUFFIX = ".queued";
+
+    /**
+     * Photos are scaled one at a time on a background thread, so the phone can send the next one
+     * meanwhile. At most MAX_QUEUED wait for it; a further upload waits for a free place, which
+     * bounds the disk and memory a fast or hostile sender can take.
+     */
+    private static final int MAX_QUEUED = 2;
+    private static final Semaphore queuePlaces = new Semaphore(MAX_QUEUED);
+    private static final Set<String> queued = Collections.synchronizedSet(new HashSet<>());
+    private static final ExecutorService preparer = Executors.newSingleThreadExecutor();
 
     static final class FullException extends IOException {
         FullException() {
@@ -65,11 +82,11 @@ final class PhonePhotos {
         return NAME.matcher(name).matches();
     }
 
-    /** {photos: [names, newest first], room} */
+    /** {photos: [names, newest first], preparing, room} */
     JSONObject list() throws JSONException {
         JSONArray names = new JSONArray();
         for (File file : newestFirst()) names.put(file.getName());
-        return new JSONObject().put("photos", names).put("room", room(names.length()));
+        return new JSONObject().put("photos", names).put("preparing", queued.size()).put("room", room(names.length()));
     }
 
     /** Streams an upload of the given length into a cache file, never holding it in memory. */
@@ -87,21 +104,60 @@ final class PhonePhotos {
         return upload;
     }
 
-    /** Returns false for a photo that is already on the TV. Consumes the upload file. */
-    boolean add(String name, File upload) throws IOException {
+    boolean hasRoom() {
+        return room(count()) > 0;
+    }
+
+    /**
+     * Checks the upload and queues it for scaling. Returns false for a photo that is already on the
+     * TV or queued. Takes over the upload file.
+     */
+    boolean accept(String name, File upload) throws IOException, InterruptedException {
         try {
-            File target = new File(photos, name);
-            if (target.exists()) return false;
-            if (room(count()) <= 0) throw new FullException();
+            if (new File(photos, name).exists() || queued.contains(name)) return false;
+            if (!hasRoom()) throw new FullException();
             requireJpegOrHeic(upload);
-            File display = coversScreenAsJpeg(upload) ? upload : scaled(upload, "phone-photo-display.part", PhonePhotos::coverScreen);
-            File thumbnail = scaled(display, "phone-photo-thumbnail.part", PhonePhotos::fitThumbnail);
-            moveInto(thumbnail, new File(thumbnails, name));
-            moveInto(display, target);
+            queuePlaces.acquire();
+            queued.add(name);
+            File waiting = cacheFile(name + QUEUED_SUFFIX);
+            if (!upload.renameTo(waiting)) {
+                release(name);
+                throw new IOException("could not queue the photo");
+            }
+            preparer.execute(() -> prepare(name, waiting));
             return true;
         } finally {
             upload.delete();
         }
+    }
+
+    /** Leftovers of an app that stopped while photos were queued. */
+    void discardAbandonedUploads() {
+        File[] leftovers = context.getCacheDir().listFiles((dir, file) -> file.endsWith(QUEUED_SUFFIX) && !queued.contains(file.replace(QUEUED_SUFFIX, "")));
+        if (leftovers != null) for (File leftover : leftovers) leftover.delete();
+    }
+
+    private void prepare(String name, File waiting) {
+        try {
+            store(name, waiting);
+        } catch (IOException | RuntimeException notStored) {
+            Log.w(TAG, "could not prepare a photo from the phone", notStored);
+        } finally {
+            waiting.delete();
+            release(name);
+        }
+    }
+
+    private static void release(String name) {
+        queued.remove(name);
+        queuePlaces.release();
+    }
+
+    private void store(String name, File source) throws IOException {
+        File display = coversScreenAsJpeg(source) ? source : scaled(source, "phone-photo-display.part", PhonePhotos::coverScreen);
+        File thumbnail = scaled(display, "phone-photo-thumbnail.part", PhonePhotos::fitThumbnail);
+        moveInto(thumbnail, new File(thumbnails, name));
+        moveInto(display, new File(photos, name));
     }
 
     byte[] thumbnail(String name) throws IOException {
@@ -126,6 +182,7 @@ final class PhonePhotos {
 
     /** About how many more photos fit, leaving MIN_FREE_BYTES for the system and its updates. */
     private long room(int count) {
+        count += queued.size();
         long freeForPhotos = context.getFilesDir().getUsableSpace() - MIN_FREE_BYTES;
         return Math.max(0, Math.min(MAX_PHOTOS - count, freeForPhotos / TYPICAL_PHOTO_BYTES));
     }

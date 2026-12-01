@@ -148,6 +148,7 @@ const TEXT = {
     photoCount: (count, room) => `Zdjęcia na telewizorze: ${count}. ` + (room ? `Zmieści się jeszcze około ${room}.` : 'Nie ma miejsca na kolejne.'),
     uploading: (done, total) => `Wysyłam ${done} z ${total}…`,
     timeLeft: minutes => (minutes < 1 ? 'Została niecała minuta.' : `Zostało około ${minutes} min.`),
+    preparing: count => `Telewizor kończy przygotowywać zdjęcia, zostało: ${count}…`,
     keepScreenOn: 'Nie wygaszaj ekranu i nie przechodź do innej aplikacji, dopóki trwa wysyłanie.',
     uploaded: (added, skipped, failed) => `Dodane: ${added}` + (skipped ? `, już były: ${skipped}` : '') + (failed ? `, nie udało się: ${failed}` : ''),
     photosFull: 'Na telewizorze nie ma już miejsca na zdjęcia. Usuń część, żeby dodać nowe.',
@@ -172,6 +173,7 @@ const TEXT = {
     photoCount: (count, room) => `Photos on the TV: ${count}. ` + (room ? `About ${room} more will fit.` : 'There is no room for more.'),
     uploading: (done, total) => `Sending ${done} of ${total}…`,
     timeLeft: minutes => (minutes < 1 ? 'Less than a minute left.' : `About ${minutes} min left.`),
+    preparing: count => `The TV is finishing the photos, ${count} left…`,
     keepScreenOn: 'Keep the screen on and stay in this app while photos are being sent.',
     uploaded: (added, skipped, failed) => `Added: ${added}` + (skipped ? `, already there: ${skipped}` : '') + (failed ? `, failed: ${failed}` : ''),
     photosFull: 'There is no more room for photos on the TV. Delete some to add new ones.',
@@ -425,6 +427,18 @@ async function addPhotos(files) {
   }
 }
 
+/** The TV answers once a photo has arrived and scales it afterwards, while the next one is sent. */
+async function waitWhileTvPrepares() {
+  $('upload-bar').style.width = '100%';
+  $('upload-detail').textContent = '';
+  for (;;) {
+    const { preparing } = await (await photoRequest('GET', '/api/photos')).json();
+    if (!preparing) return;
+    showPhotoStatus(text.preparing(preparing));
+    await new Promise(resolve => setTimeout(resolve, 1500));
+  }
+}
+
 function showUploadProgress(done, total, started) {
   showPhotoStatus(text.uploading(done + 1, total));
   $('upload-bar').style.width = `${(100 * done) / total}%`;
@@ -453,6 +467,7 @@ async function sendPhotos(files) {
     }
     counts[result]++;
   }
+  await waitWhileTvPrepares();
   showPhotoStatus(text.uploaded(counts.added, counts.skipped, counts.failed), counts.failed ? 'error' : 'ok');
   await loadPhotos();
 }

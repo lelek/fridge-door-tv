@@ -12,7 +12,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Inet4Address;
 import java.net.InetAddress;
-import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -41,7 +40,6 @@ final class ConfigServer {
     private static final int MAX_WRONG_CODES = 5;
     private static final int MAX_HEADER_BYTES = 16 * 1024;
     private static final int MAX_BODY_BYTES = 64 * 1024;
-    private static final int RECEIVE_BUFFER_BYTES = 1024 * 1024;
     private static final String TAG = "FridgeDoor";
     private static final String PHOTOS_PATH = "/api/photos";
     private static final String THUMBNAILS_PATH = "/api/thumbnails/";
@@ -66,6 +64,7 @@ final class ConfigServer {
     /** Starts the page, replacing one already running, and returns {url, code, qr}. */
     static synchronized JSONObject start(Context context, Listener listener) throws IOException, JSONException {
         stop();
+        new PhonePhotos(context).discardAbandonedUploads();
         ConfigServer server = new ConfigServer(context, listener);
         running = server;
         new Thread(server::serve, "config-server").start();
@@ -84,21 +83,10 @@ final class ConfigServer {
 
     private static ServerSocket openSocket() throws IOException {
         try {
-            return openSocket(PREFERRED_PORT);
+            return new ServerSocket(PREFERRED_PORT);
         } catch (IOException portTaken) {
-            return openSocket(0);
+            return new ServerSocket(0);
         }
-    }
-
-    /**
-     * The receive buffer must be set before binding: it decides the TCP window the phone may
-     * fill. With the default one, photo uploads ran at about 1 MB/s on this box.
-     */
-    private static ServerSocket openSocket(int port) throws IOException {
-        ServerSocket socket = new ServerSocket();
-        socket.setReceiveBufferSize(RECEIVE_BUFFER_BYTES);
-        socket.bind(new InetSocketAddress(port));
-        return socket;
     }
 
     private void serve() {
@@ -199,7 +187,13 @@ final class ConfigServer {
         }
     }
 
+    /** The body is always read, even when refused, or the phone sees a reset connection instead of the answer. */
     private static void addPhoto(Socket client, PhonePhotos photos, Request request) throws IOException {
+        if (!photos.hasRoom()) {
+            discard(request.bodyStream, request.bodyLength);
+            respond(client, 409, "application/json", "{\"error\":\"full\"}");
+            return;
+        }
         File upload = photos.receive(request.bodyStream, request.bodyLength);
         String name = request.queryParameter("name");
         if (!PhonePhotos.isValidName(name)) {
@@ -208,12 +202,24 @@ final class ConfigServer {
             return;
         }
         try {
-            boolean added = photos.add(name, upload);
+            boolean added = photos.accept(name, upload);
             respond(client, 200, "application/json", "{\"added\":" + added + "}");
         } catch (PhonePhotos.FullException full) {
             respond(client, 409, "application/json", "{\"error\":\"full\"}");
         } catch (IOException notAPhoto) {
             respond(client, 400, "application/json", JSONObject.quote(notAPhoto.getMessage()));
+        } catch (InterruptedException stopping) {
+            Thread.currentThread().interrupt();
+            respond(client, 500, "text/plain", "stopping");
+        }
+    }
+
+    private static void discard(InputStream in, int length) throws IOException {
+        byte[] buffer = new byte[65536];
+        for (int left = length; left > 0; ) {
+            int n = in.read(buffer, 0, Math.min(buffer.length, left));
+            if (n < 0) return;
+            left -= n;
         }
     }
 
