@@ -112,7 +112,7 @@
       <button type="button" id="add-photos" data-text="addPhotos"></button>
       <button type="button" class="secondary" id="delete-photos" data-text="deleteAllPhotos"></button>
     </div>
-    <input type="file" id="photo-files" accept="image/*" multiple hidden>
+    <input type="file" id="photo-files" accept="image/*,application/octet-stream" multiple hidden>
     <p class="note" data-text="photosHint"></p>
     <p class="status" id="photo-status"></p>
     <div class="photos" id="photos"></div>
@@ -142,7 +142,7 @@ const TEXT = {
     photosFull: 'Telewizor ma już maksymalną liczbę zdjęć. Usuń część, żeby dodać nowe.',
     confirmDeleteOne: 'Usunąć to zdjęcie z telewizora?', confirmDeleteAll: 'Usunąć wszystkie zdjęcia z telewizora?',
     save: 'Zapisz na telewizorze', saving: 'Zapisuję…',
-    saved: 'Zapisano. Telewizor odświeży się za chwilę. Możesz zamknąć tę stronę.',
+    saved: 'Zapisano. Telewizor właśnie wczytuje nowe ustawienia, to potrwa kilka sekund. Ta strona jest już wyłączona, możesz ją zamknąć.',
     wrongCode: 'Zły kod. Sprawdź cyfry na ekranie TV.', failed: 'Nie udało się: ',
     closed: 'Strona na telewizorze jest już zamknięta. Otwórz ją ponownie z menu TV.',
   },
@@ -162,7 +162,7 @@ const TEXT = {
     photosFull: 'The TV holds the maximum number of photos. Delete some to add new ones.',
     confirmDeleteOne: 'Delete this photo from the TV?', confirmDeleteAll: 'Delete all photos from the TV?',
     save: 'Save on the TV', saving: 'Saving…',
-    saved: 'Saved. The TV will refresh in a moment. You can close this page.',
+    saved: 'Saved. The TV is loading the new settings now, which takes a few seconds. This page is now switched off; you can close it.',
     wrongCode: 'Wrong code. Check the digits on the TV.', failed: 'Failed: ',
     closed: 'The page on the TV is closed. Open it again from the TV menu.',
   },
@@ -360,7 +360,7 @@ async function save() {
   try {
     await api('POST', changes());
     showStatus(text.saved, 'ok');
-    $('save').disabled = true;
+    for (const id of ['save', 'add-photos', 'delete-photos']) $(id).disabled = true;
   } catch (e) {
     showStatus(e instanceof TypeError ? text.closed : e.message, 'error');
   }
