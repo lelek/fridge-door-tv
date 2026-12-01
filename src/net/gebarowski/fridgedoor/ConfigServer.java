@@ -25,7 +25,8 @@ import java.util.Locale;
 /**
  * A short-lived web page on the home network where a phone enters the configuration and
  * sends photos. It runs only when started from the TV, needs the one-time code shown there,
- * and stops after a save, after five minutes without requests, or after repeated wrong codes.
+ * and stops after a save, after repeated wrong codes, after IDLE_MS without requests (the open
+ * page asks every half minute while it is on screen) or MAX_OPEN_MS after it started.
  */
 final class ConfigServer {
     interface Listener {
@@ -35,7 +36,8 @@ final class ConfigServer {
     }
 
     private static final int PREFERRED_PORT = 8642;
-    private static final int IDLE_MS = 5 * 60 * 1000;
+    private static final int IDLE_MS = 15 * 60 * 1000;
+    private static final long MAX_OPEN_MS = 60 * 60 * 1000;
     private static final int MAX_WRONG_CODES = 5;
     private static final int MAX_HEADER_BYTES = 16 * 1024;
     private static final int MAX_BODY_BYTES = 64 * 1024;
@@ -43,6 +45,7 @@ final class ConfigServer {
     private static final String TAG = "FridgeDoor";
     private static final String PHOTOS_PATH = "/api/photos";
     private static final String THUMBNAILS_PATH = "/api/thumbnails/";
+    private static final String SESSION_PATH = "/api/session";
 
     private static ConfigServer running;
 
@@ -50,13 +53,13 @@ final class ConfigServer {
     private final Listener listener;
     private final ServerSocket socket;
     private final String code;
+    private final long closesAt = System.currentTimeMillis() + MAX_OPEN_MS;
     private int wrongCodes;
 
     private ConfigServer(Context context, Listener listener) throws IOException {
         this.context = context.getApplicationContext();
         this.listener = listener;
         this.socket = openSocket();
-        this.socket.setSoTimeout(IDLE_MS);
         this.code = String.format(Locale.ROOT, "%06d", new SecureRandom().nextInt(1_000_000));
     }
 
@@ -101,6 +104,9 @@ final class ConfigServer {
     private void serve() {
         try {
             while (!socket.isClosed()) {
+                long openFor = openForMs();
+                if (openFor <= 0) throw new SocketTimeoutException("open too long");
+                socket.setSoTimeout((int) Math.min(IDLE_MS, openFor));
                 try (Socket client = socket.accept()) {
                     client.setSoTimeout(15000);
                     handle(client);
@@ -139,7 +145,8 @@ final class ConfigServer {
 
     private void handleApi(Socket client, Request request) throws IOException {
         try {
-            if (request.path.equals("/api/config")) handleConfig(client, request);
+            if (request.path.equals(SESSION_PATH)) sendSession(client);
+            else if (request.path.equals("/api/config")) handleConfig(client, request);
             else if (request.path.equals(PHOTOS_PATH) || request.path.startsWith(PHOTOS_PATH + "/")) handlePhotos(client, request);
             else if (request.path.startsWith(THUMBNAILS_PATH)) sendThumbnail(client, request.path.substring(THUMBNAILS_PATH.length()));
             else respond(client, 404, "text/plain", "not found");
@@ -149,6 +156,16 @@ final class ConfigServer {
             Log.e(TAG, "configuration page request failed", bug);
             respond(client, 500, "text/plain", "internal error");
         }
+    }
+
+    private long openForMs() {
+        return closesAt - System.currentTimeMillis();
+    }
+
+    /** {idleMs, openForMs}: the page shows when it closes, and asking keeps it open. */
+    private void sendSession(Socket client) throws IOException, JSONException {
+        JSONObject session = new JSONObject().put("idleMs", IDLE_MS).put("openForMs", openForMs());
+        respond(client, 200, "application/json", session.toString());
     }
 
     private void handleConfig(Socket client, Request request) throws IOException, JSONException {

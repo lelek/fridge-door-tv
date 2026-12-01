@@ -66,12 +66,19 @@
     border-radius: 50%; background: rgba(0, 0, 0, .65); color: var(--text); font-weight: 400; line-height: 28px;
   }
   .photo-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .progress { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 14px; }
+  .progress span { display: block; width: 0; height: 100%; background: var(--accent); transition: width .3s ease; }
+  .session { margin: 0; }
+  .session.closing { color: var(--accent); }
+  .session.closed { color: var(--danger); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <main>
   <h1>Fridge Door</h1>
+  <p class="note session" id="session-note" hidden></p>
 
   <section id="code-section" hidden>
     <h2 data-text="codeTitle"></h2>
@@ -114,7 +121,9 @@
     </div>
     <input type="file" id="photo-files" accept="image/*,application/octet-stream" multiple hidden>
     <p class="note" data-text="photosHint"></p>
+    <div class="progress" id="upload-progress" hidden><span id="upload-bar"></span></div>
     <p class="status" id="photo-status"></p>
+    <p class="note" id="upload-detail"></p>
     <div class="photos" id="photos"></div>
   </section>
 
@@ -136,10 +145,14 @@ const TEXT = {
     newsTitle: 'Wiadomości', newsLabel: 'Adresy kanałów RSS, jeden w linii',
     photosTitle: 'Zdjęcia', addPhotos: 'Dodaj zdjęcia', deleteAllPhotos: 'Usuń wszystkie',
     photosHint: 'Możesz wybrać zdjęcia z telefonu i ze Zdjęć Google. Zdjęcia zapisują się od razu, bez przycisku „Zapisz”.',
-    photoCount: (count, max) => `Zdjęcia na telewizorze: ${count} z ${max}`,
+    photoCount: (count, room) => `Zdjęcia na telewizorze: ${count}. ` + (room ? `Zmieści się jeszcze około ${room}.` : 'Nie ma miejsca na kolejne.'),
     uploading: (done, total) => `Wysyłam ${done} z ${total}…`,
+    timeLeft: minutes => (minutes < 1 ? 'Została niecała minuta.' : `Zostało około ${minutes} min.`),
+    keepScreenOn: 'Nie wygaszaj ekranu i nie przechodź do innej aplikacji, dopóki trwa wysyłanie.',
     uploaded: (added, skipped, failed) => `Dodane: ${added}` + (skipped ? `, już były: ${skipped}` : '') + (failed ? `, nie udało się: ${failed}` : ''),
-    photosFull: 'Telewizor ma już maksymalną liczbę zdjęć. Usuń część, żeby dodać nowe.',
+    photosFull: 'Na telewizorze nie ma już miejsca na zdjęcia. Usuń część, żeby dodać nowe.',
+    sessionUntil: (time, idle) => `Strona jest otwarta do ${time}. Jeśli zostawisz ją w tle na ponad ${idle} minut, zamknie się wcześniej.`,
+    sessionEnding: minutes => `Strona zamknie się za ${minutes} min. Potem otwórz ją ponownie z menu TV.`,
     confirmDeleteOne: 'Usunąć to zdjęcie z telewizora?', confirmDeleteAll: 'Usunąć wszystkie zdjęcia z telewizora?',
     save: 'Zapisz na telewizorze', saving: 'Zapisuję…',
     saved: 'Zapisano. Telewizor właśnie wczytuje nowe ustawienia, to potrwa kilka sekund. Ta strona jest już wyłączona, możesz ją zamknąć.',
@@ -156,10 +169,14 @@ const TEXT = {
     newsTitle: 'News', newsLabel: 'RSS feed addresses, one per line',
     photosTitle: 'Photos', addPhotos: 'Add photos', deleteAllPhotos: 'Delete all',
     photosHint: 'Pick photos from the phone and from Google Photos. Photos are stored at once, without the Save button.',
-    photoCount: (count, max) => `Photos on the TV: ${count} of ${max}`,
+    photoCount: (count, room) => `Photos on the TV: ${count}. ` + (room ? `About ${room} more will fit.` : 'There is no room for more.'),
     uploading: (done, total) => `Sending ${done} of ${total}…`,
+    timeLeft: minutes => (minutes < 1 ? 'Less than a minute left.' : `About ${minutes} min left.`),
+    keepScreenOn: 'Keep the screen on and stay in this app while photos are being sent.',
     uploaded: (added, skipped, failed) => `Added: ${added}` + (skipped ? `, already there: ${skipped}` : '') + (failed ? `, failed: ${failed}` : ''),
-    photosFull: 'The TV holds the maximum number of photos. Delete some to add new ones.',
+    photosFull: 'There is no more room for photos on the TV. Delete some to add new ones.',
+    sessionUntil: (time, idle) => `This page stays open until ${time}. Left in the background for over ${idle} minutes, it closes sooner.`,
+    sessionEnding: minutes => `This page closes in ${minutes} min. Then open it again from the TV menu.`,
     confirmDeleteOne: 'Delete this photo from the TV?', confirmDeleteAll: 'Delete all photos from the TV?',
     save: 'Save on the TV', saving: 'Saving…',
     saved: 'Saved. The TV is loading the new settings now, which takes a few seconds. This page is now switched off; you can close it.',
@@ -206,6 +223,7 @@ function fillForm(config) {
 async function loadCurrent() {
   try {
     fillForm(await api('GET'));
+    startSession();
     await loadPhotos();
     showStatus('');
   } catch (e) {
@@ -245,7 +263,57 @@ function changes() {
 const MAX_WIDTH = 1920;
 const MAX_HEIGHT = 1080;
 const MAX_ORIGINAL_BYTES = 16 * 1024 * 1024;
-let photosOnTv = { photos: [], max: 0 };
+const SESSION_CHECK_MS = 30 * 1000;
+const ENDING_MS = 5 * 60 * 1000;
+let photosOnTv = { photos: [], room: 0 };
+let session = null;
+let pageClosed = false;
+
+/** Asking while the page is on screen keeps the TV's page open; a hidden page lets it time out. */
+function startSession() {
+  if (session) return;
+  session = {};
+  refreshSession();
+  setInterval(refreshSession, SESSION_CHECK_MS);
+  document.addEventListener('visibilitychange', refreshSession);
+}
+
+async function refreshSession() {
+  if (pageClosed || document.visibilityState !== 'visible') return;
+  try {
+    const response = await photoRequest('GET', '/api/session');
+    if (!response.ok) return;
+    const { idleMs, openForMs } = await response.json();
+    session = { idleMs, closesAt: Date.now() + openForMs };
+    showSession();
+  } catch (e) {
+    if (e instanceof TypeError) markClosed();
+  }
+}
+
+function showSession() {
+  const left = session.closesAt - Date.now();
+  const ending = left <= ENDING_MS;
+  $('session-note').hidden = false;
+  $('session-note').className = `note session ${ending ? 'closing' : ''}`;
+  $('session-note').textContent = ending
+    ? text.sessionEnding(Math.max(1, Math.ceil(left / 60000)))
+    : text.sessionUntil(clockTime(session.closesAt), Math.round(session.idleMs / 60000));
+}
+
+const clockTime = ms => new Date(ms).toLocaleTimeString(document.documentElement.lang, { hour: '2-digit', minute: '2-digit' });
+
+function disableActions() {
+  pageClosed = true;
+  for (const id of ['save', 'add-photos', 'delete-photos']) $(id).disabled = true;
+}
+
+function markClosed() {
+  disableActions();
+  $('session-note').hidden = false;
+  $('session-note').className = 'note session closed';
+  $('session-note').textContent = text.closed;
+}
 
 async function photoRequest(method, path, body) {
   const response = await fetch(path, { method, headers: { 'X-Code': code() }, body });
@@ -253,13 +321,25 @@ async function photoRequest(method, path, body) {
   return response;
 }
 
+const thumbnailObserver = new IntersectionObserver(entries => {
+  for (const entry of entries.filter(entry => entry.isIntersecting)) {
+    thumbnailObserver.unobserve(entry.target);
+    showThumbnail(entry.target);
+  }
+}, { rootMargin: '600px' });
+
 async function loadPhotos() {
   photosOnTv = await (await photoRequest('GET', '/api/photos')).json();
-  $('photo-count').textContent = text.photoCount(photosOnTv.photos.length, photosOnTv.max);
+  $('photo-count').textContent = text.photoCount(photosOnTv.photos.length, photosOnTv.room);
   $('delete-photos').hidden = photosOnTv.photos.length === 0;
+  for (const image of $('photos').querySelectorAll('img[src]')) URL.revokeObjectURL(image.src);
+  thumbnailObserver.disconnect();
   $('photos').innerHTML = '';
-  for (const name of photosOnTv.photos) $('photos').append(thumbnailTile(name));
-  for (const tile of $('photos').children) await showThumbnail(tile);
+  for (const name of photosOnTv.photos) {
+    const tile = thumbnailTile(name);
+    $('photos').append(tile);
+    thumbnailObserver.observe(tile);
+  }
 }
 
 function thumbnailTile(name) {
@@ -275,8 +355,12 @@ function thumbnailTile(name) {
 }
 
 async function showThumbnail(tile) {
-  const response = await photoRequest('GET', `/api/thumbnails/${tile.dataset.name}`);
-  if (response.ok) tile.querySelector('img').src = URL.createObjectURL(await response.blob());
+  try {
+    const response = await photoRequest('GET', `/api/thumbnails/${tile.dataset.name}`);
+    if (response.ok) tile.querySelector('img').src = URL.createObjectURL(await response.blob());
+  } catch (e) {
+    if (e instanceof TypeError) markClosed();
+  }
 }
 
 /** A stable name from the original file's bytes, so a photo sent twice is recognised. */
@@ -330,14 +414,37 @@ async function sendPhoto(file) {
 }
 
 async function addPhotos(files) {
+  $('add-photos').disabled = true;
+  $('upload-progress').hidden = false;
+  try {
+    await sendPhotos(files);
+  } finally {
+    $('upload-progress').hidden = true;
+    $('upload-detail').textContent = '';
+    $('add-photos').disabled = pageClosed;
+  }
+}
+
+function showUploadProgress(done, total, started) {
+  showPhotoStatus(text.uploading(done + 1, total));
+  $('upload-bar').style.width = `${(100 * done) / total}%`;
+  const left = done ? ((Date.now() - started) / done) * (total - done) : null;
+  $('upload-detail').textContent = (left == null ? '' : text.timeLeft(Math.round(left / 60000)) + ' ') + text.keepScreenOn;
+}
+
+async function sendPhotos(files) {
   const counts = { added: 0, skipped: 0, failed: 0 };
+  const started = Date.now();
   for (let i = 0; i < files.length; i++) {
-    showPhotoStatus(text.uploading(i + 1, files.length));
+    showUploadProgress(i, files.length, started);
     let result;
     try {
       result = await sendPhoto(files[i]);
     } catch (e) {
-      if (e instanceof TypeError) return showPhotoStatus(text.closed, 'error');
+      if (e instanceof TypeError) {
+        markClosed();
+        return showPhotoStatus(text.closed, 'error');
+      }
       result = 'failed';
     }
     if (result === 'full') {
@@ -373,8 +480,10 @@ async function save() {
   try {
     await api('POST', changes());
     showStatus(text.saved, 'ok');
-    for (const id of ['save', 'add-photos', 'delete-photos']) $(id).disabled = true;
+    disableActions();
+    $('session-note').hidden = true;
   } catch (e) {
+    if (e instanceof TypeError) markClosed();
     showStatus(e instanceof TypeError ? text.closed : e.message, 'error');
   }
 }

@@ -29,7 +29,9 @@ import java.util.regex.Pattern;
  * dashboard finds them, with small thumbnails outside photos/ for the page's photo grid.
  */
 final class PhonePhotos {
-    static final int MAX_PHOTOS = 300;
+    static final int MAX_PHOTOS = 3000;
+    private static final long MIN_FREE_BYTES = 2L * 1024 * 1024 * 1024;
+    private static final long TYPICAL_PHOTO_BYTES = 1536 * 1024;
     static final int MAX_UPLOAD_BYTES = 16 * 1024 * 1024;
 
     private static final int SCREEN_WIDTH = 1920;
@@ -63,11 +65,11 @@ final class PhonePhotos {
         return NAME.matcher(name).matches();
     }
 
-    /** {photos: [names, newest first], max} */
+    /** {photos: [names, newest first], room} */
     JSONObject list() throws JSONException {
         JSONArray names = new JSONArray();
         for (File file : newestFirst()) names.put(file.getName());
-        return new JSONObject().put("photos", names).put("max", MAX_PHOTOS);
+        return new JSONObject().put("photos", names).put("room", room(names.length()));
     }
 
     /** Streams an upload of the given length into a cache file, never holding it in memory. */
@@ -90,7 +92,7 @@ final class PhonePhotos {
         try {
             File target = new File(photos, name);
             if (target.exists()) return false;
-            if (count() >= MAX_PHOTOS) throw new FullException();
+            if (room(count()) <= 0) throw new FullException();
             requireJpegOrHeic(upload);
             File display = coversScreenAsJpeg(upload) ? upload : scaled(upload, "phone-photo-display.part", PhonePhotos::coverScreen);
             File thumbnail = scaled(display, "phone-photo-thumbnail.part", PhonePhotos::fitThumbnail);
@@ -120,6 +122,12 @@ final class PhonePhotos {
         if (files == null) return new File[0];
         Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
         return files;
+    }
+
+    /** About how many more photos fit, leaving MIN_FREE_BYTES for the system and its updates. */
+    private long room(int count) {
+        long freeForPhotos = context.getFilesDir().getUsableSpace() - MIN_FREE_BYTES;
+        return Math.max(0, Math.min(MAX_PHOTOS - count, freeForPhotos / TYPICAL_PHOTO_BYTES));
     }
 
     private int count() {

@@ -48,7 +48,7 @@ One good-looking kitchen TV screen: photos, clock, weather, calendar, news.
     a personal project gets `403 PERMISSION_DENIED`) and the Picker API (its scope is refused for
     the TV sign-in flow: `invalid_scope`, and a web sign-in would need a redirect page on the internet).
 16. Fallback source: a folder on the box, so the screen is never empty.
-17. Photos stored on the TV scaled to at most 1920×1080, at most 300 of them.
+17. Photos stored on the TV scaled so the shorter side still covers 1920×1080 (longer side at most 3840), up to 3000 of them while at least 2 GB of storage stays free.
 18. No Amazon Photos (no API, Amazon blocks automated access) and no browser emulation.
 
 ## Configuration
@@ -57,7 +57,7 @@ One good-looking kitchen TV screen: photos, clock, weather, calendar, news.
 20. Long values (city or coordinates, iCal address, RSS feeds) and photos entered from a phone
     through a configuration page on the home network:
     - started on demand from the TV menu, shown as a QR code with a one-time code;
-    - shuts down after saving or after 5 minutes without requests (photo uploads keep it open);
+    - shuts down after saving, after 15 minutes without requests (the page asks every half minute while it is on screen) or an hour after it opened;
     - city name resolved to coordinates (Open-Meteo geocoding);
     - secrets are never shown back, only marked as set;
     - plain HTTP on the LAN is accepted for the short window it runs.
