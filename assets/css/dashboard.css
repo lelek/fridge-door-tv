@@ -63,12 +63,6 @@ body {
   to { transform: scale(1.08) translate(-.8%, -.4%); }
 }
 
-.photo-caption {
-  position: absolute;
-  font-size: var(--fs-s);
-  color: var(--muted);
-  letter-spacing: .04em;
-}
 
 .clock {
   font-size: var(--fs-xl);
@@ -188,7 +182,6 @@ body {
 }
 .layout-full .time, .layout-none .time { position: absolute; left: calc(var(--edge) + .4vw); bottom: var(--edge); }
 .layout-full .time { text-shadow: 0 .1vw 1.2vw rgb(0 0 0 / .35); }
-.layout-full .photo-caption { left: calc(var(--edge) + .5vw); top: var(--edge); }
 .layout-full .info, .layout-none .info { top: var(--edge); right: var(--edge); bottom: var(--edge); width: 31vw; }
 .layout-full .card {
   background: color-mix(in oklab, var(--tint) 58%, transparent);
@@ -217,14 +210,13 @@ body {
   height: 22%;
   background: linear-gradient(to top, rgb(0 0 0 / .45), transparent);
 }
-.layout-split .photo-caption { left: 1.8vw; bottom: 1.5vw; z-index: 1; color: rgb(255 255 255 / .85); }
 .layout-split .time { position: absolute; left: 51.6vw; top: calc(var(--edge) - .8vw); }
 .layout-split .info { left: 51.6vw; right: var(--edge); top: 14.9vw; bottom: var(--edge); }
 .layout-split .card, .layout-none .card { background: rgb(255 255 255 / .06); }
 .layout-split .weather { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 1vw 2.2vw; }
 .layout-split .weather-now { padding-right: 2.2vw; border-right: 1px solid var(--hairline); }
 
-.photo-layer, .scrim, .info, .photo-caption, .backdrop { transition: opacity 3s ease; }
+.photo-layer, .scrim, .info, .backdrop { transition: opacity 3s ease; }
 .night .photo-layer, .night .scrim, .night .info, .night .backdrop { opacity: 0; }
 .night .time {
   left: 50%;
@@ -308,7 +300,6 @@ body.night { background: #000; }
 }
 .is-mirrored.layout-full .time, .is-mirrored.layout-none .time { left: auto; right: calc(var(--edge) + .4vw); text-align: right; }
 .is-mirrored.layout-full .info, .is-mirrored.layout-none .info { right: auto; left: var(--edge); }
-.is-mirrored.layout-full .photo-caption { left: auto; right: calc(var(--edge) + .5vw); }
 .night.is-mirrored .time { left: 50%; right: auto; text-align: center; }
 
 .config-panel { width: 56vw; }

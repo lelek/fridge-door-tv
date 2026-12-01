@@ -25,7 +25,6 @@ const VISIBLE_HEADLINES = 1;
 const HEADLINES_PER_FEED = 10;
 const HEADLINE_FADE_MS = 600;
 const SOON_MINUTES = 180;
-const BING_TTL = 6 * 3600000;
 const LAYOUT_FADE_MS = 800;
 const EVENING_HOUR = 20;
 const AGENDA_DAYS = 7;
@@ -401,33 +400,14 @@ function shuffle(items) {
   return items;
 }
 
-async function bingPhotos() {
-  const cached = store.get('photos:bing');
-  if (cached && Date.now() - cached.at < BING_TTL) return cached.list;
-  const json = JSON.parse(await get(`https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=${i18n.locale}`));
-  const list = json.images.map(image => ({
-    url: 'https://www.bing.com' + image.urlbase + '_1920x1080.jpg',
-    caption: (image.copyright || '').replace(/\s*\(©.*\)\s*$/, ''),
-  }));
-  store.set('photos:bing', { at: Date.now(), list });
-  return list;
-}
-
-async function refreshPhotoList() {
+function refreshPhotoList() {
   if (DEMO) {
     photoList = DEMO_PHOTOS;
-    return;
-  }
-  const local = JSON.parse(Android.localPhotos()).map(url => ({ url, caption: '' }));
-  if (local.length) {
+  } else {
+    const local = JSON.parse(Android.localPhotos()).map(url => ({ url }));
     if (local.length !== photoList.length) photoList = shuffle(local);
-    return;
   }
-  try {
-    photoList = await bingPhotos();
-  } catch (e) {
-    console.log('photos failed: ' + e.message.slice(0, 200));
-  }
+  refreshPhotolessLayout();
 }
 
 async function preparePhoto(photo) {
@@ -509,7 +489,6 @@ async function presentPhoto({ photo, prepared }) {
   }
   crossfadeTo(prepared, switching);
   applyPalette(prepared);
-  $('photo-caption').textContent = photo.caption;
   if (switching) document.body.classList.remove('is-switching');
 }
 
@@ -531,7 +510,9 @@ async function showNextPhoto() {
 }
 
 function refreshPhotolessLayout() {
-  if (CFG.layout === 'none' && mirroredNow() !== shownMirrored) setLayout('none', mirroredNow());
+  const photoless = CFG.layout === 'none' || !photoList.length;
+  const shownPhotoless = document.body.classList.contains('layout-none');
+  if (photoless && (!shownPhotoless || mirroredNow() !== shownMirrored)) setLayout('none', mirroredNow());
 }
 
 const minutesOf = time => {
@@ -759,7 +740,8 @@ function start() {
   renderAgenda();
   if (!isAndroid || Android.interactive()) setUpRemote();
 
-  refreshPhotoList().then(showNextPhoto);
+  refreshPhotoList();
+  showNextPhoto();
   loadWeather();
   loadCalendar();
   loadNews();

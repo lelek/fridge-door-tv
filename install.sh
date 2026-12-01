@@ -8,4 +8,4 @@ adb install -r fridge-door-tv.apk
 adb shell appops set net.gebarowski.fridgedoor APP_AUTO_START allow 2>/dev/null || true
 adb shell settings put secure screensaver_components net.gebarowski.fridgedoor/.AmbientDream
 adb shell settings put secure screensaver_enabled 1
-echo "installed; start it now with: adb shell am start -n com.android.systemui/.Somnambulator"
+echo "installed; start it now with: adb shell am start -n net.gebarowski.fridgedoor/.PreviewActivity"
