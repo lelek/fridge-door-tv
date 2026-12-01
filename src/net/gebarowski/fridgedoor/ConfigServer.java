@@ -6,6 +6,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -162,14 +163,14 @@ final class ConfigServer {
         }
     }
 
-    /** GET lists, POST ?name= adds one JPEG, DELETE /api/photos/{name} removes one, DELETE /api/photos removes all. */
+    /** GET lists, POST ?name= adds one photo, DELETE /api/photos/{name} removes one, DELETE /api/photos removes all. */
     private void handlePhotos(Socket client, Request request) throws IOException, JSONException {
         PhonePhotos photos = new PhonePhotos(context);
         String name = request.path.startsWith(PHOTOS_PATH + "/") ? request.path.substring(PHOTOS_PATH.length() + 1) : "";
         if (request.method.equals("GET") && name.isEmpty()) {
             respond(client, 200, "application/json", photos.list().toString());
         } else if (request.method.equals("POST") && name.isEmpty()) {
-            addPhoto(client, photos, request.queryParameter("name"), request.body);
+            addPhoto(client, photos, request);
         } else if (request.method.equals("DELETE") && name.isEmpty()) {
             photos.deleteAll();
             respond(client, 200, "application/json", "{\"deleted\":true}");
@@ -181,13 +182,16 @@ final class ConfigServer {
         }
     }
 
-    private static void addPhoto(Socket client, PhonePhotos photos, String name, byte[] jpeg) throws IOException {
+    private static void addPhoto(Socket client, PhonePhotos photos, Request request) throws IOException {
+        File upload = photos.receive(request.bodyStream, request.bodyLength);
+        String name = request.queryParameter("name");
         if (!PhonePhotos.isValidName(name)) {
+            upload.delete();
             respond(client, 400, "application/json", "{\"error\":\"bad name\"}");
             return;
         }
         try {
-            boolean added = photos.add(name, jpeg);
+            boolean added = photos.add(name, upload);
             respond(client, 200, "application/json", "{\"added\":" + added + "}");
         } catch (PhonePhotos.FullException full) {
             respond(client, 409, "application/json", "{\"error\":\"full\"}");
@@ -295,36 +299,45 @@ final class ConfigServer {
         final String path;
         final String query;
         final String headers;
-        final byte[] body;
+        final InputStream bodyStream;
+        final int bodyLength;
+        private byte[] body = new byte[0];
 
-        private Request(String method, String path, String query, String headers, byte[] body) {
+        private Request(String method, String target, String headers, InputStream bodyStream) {
+            int queryStart = target.indexOf('?');
             this.method = method;
-            this.path = path;
-            this.query = query;
+            this.path = queryStart < 0 ? target : target.substring(0, queryStart);
+            this.query = queryStart < 0 ? "" : target.substring(queryStart + 1);
             this.headers = headers;
-            this.body = body;
+            this.bodyStream = bodyStream;
+            String declaredLength = header("content-length");
+            this.bodyLength = Integer.parseInt(declaredLength.isEmpty() ? "0" : declaredLength);
         }
 
+        /** A photo upload stays in the stream, to be written straight to a file; other bodies are read here. */
         static Request read(InputStream in) throws IOException {
             String head = readHead(in);
             String[] requestLine = head.substring(0, head.indexOf("\r\n")).split(" ");
             if (requestLine.length < 2) throw new IllegalArgumentException("no request line");
-            String target = requestLine[1];
-            int queryStart = target.indexOf('?');
-            String path = queryStart < 0 ? target : target.substring(0, queryStart);
-            String query = queryStart < 0 ? "" : target.substring(queryStart + 1);
-            Request withoutBody = new Request(requestLine[0], path, query, head.toLowerCase(Locale.ROOT), new byte[0]);
-            String declaredLength = withoutBody.header("content-length");
-            int length = Integer.parseInt(declaredLength.isEmpty() ? "0" : declaredLength);
-            int limit = path.equals(PHOTOS_PATH) ? PhonePhotos.MAX_UPLOAD_BYTES : MAX_BODY_BYTES;
-            if (length < 0 || length > limit) throw new IllegalArgumentException("body too large");
+            Request request = new Request(requestLine[0], requestLine[1], head.toLowerCase(Locale.ROOT), in);
+            int limit = request.isPhotoUpload() ? PhonePhotos.MAX_UPLOAD_BYTES : MAX_BODY_BYTES;
+            if (request.bodyLength < 0 || request.bodyLength > limit) throw new IllegalArgumentException("body too large");
+            if (!request.isPhotoUpload()) request.body = readBody(in, request.bodyLength);
+            return request;
+        }
+
+        private boolean isPhotoUpload() {
+            return method.equals("POST") && path.equals(PHOTOS_PATH);
+        }
+
+        private static byte[] readBody(InputStream in, int length) throws IOException {
             byte[] body = new byte[length];
             for (int read = 0; read < length; ) {
                 int n = in.read(body, read, length - read);
                 if (n < 0) throw new IOException("body cut short");
                 read += n;
             }
-            return new Request(requestLine[0], path, query, withoutBody.headers, body);
+            return body;
         }
 
         String bodyText() {

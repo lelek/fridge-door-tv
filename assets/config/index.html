@@ -244,6 +244,7 @@ function changes() {
 
 const MAX_WIDTH = 1920;
 const MAX_HEIGHT = 1080;
+const MAX_ORIGINAL_BYTES = 16 * 1024 * 1024;
 let photosOnTv = { photos: [], max: 0 };
 
 async function photoRequest(method, path, body) {
@@ -292,9 +293,10 @@ function photoName(bytes) {
   return `${hex(h2)}${hex(h1)}.jpg`;
 }
 
+/** The TV shows photos cropped to fill the screen, so the shorter side must still cover it. */
 async function fitToScreen(file) {
   const image = await createImageBitmap(file, { imageOrientation: 'from-image' });
-  const scale = Math.min(1, MAX_WIDTH / image.width, MAX_HEIGHT / image.height);
+  const scale = Math.min(1, Math.max(MAX_WIDTH / image.width, MAX_HEIGHT / image.height));
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(image.width * scale);
   canvas.height = Math.round(image.height * scale);
@@ -303,13 +305,24 @@ async function fitToScreen(file) {
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
   image.close();
   return new Promise((resolve, reject) =>
-    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('encode'))), 'image/jpeg', 0.88));
+    canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('encode'))), 'image/jpeg', 0.92));
+}
+
+/** The browser cannot decode every format (HEIC, for one); the TV can, so it gets the original then. */
+async function scaledOrOriginal(file) {
+  try {
+    return await fitToScreen(file);
+  } catch (e) {
+    return file.size <= MAX_ORIGINAL_BYTES ? file : null;
+  }
 }
 
 async function sendPhoto(file) {
   const name = photoName(await file.arrayBuffer());
   if (photosOnTv.photos.includes(name)) return 'skipped';
-  const response = await photoRequest('POST', `/api/photos?name=${name}`, await fitToScreen(file));
+  const photo = await scaledOrOriginal(file);
+  if (!photo) return 'failed';
+  const response = await photoRequest('POST', `/api/photos?name=${name}`, photo);
   if (response.status === 409) return 'full';
   if (!response.ok) return 'failed';
   photosOnTv.photos.push(name);
