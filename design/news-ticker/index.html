@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>News ticker variants</title>
+<style>
+  :root {
+    --tint: hsl(320 30% 17%);
+    --tint-deep: hsl(320 30% 8%);
+    --accent: hsl(28 85% 72%);
+    --text: #fff;
+    --muted: rgb(255 255 255 / .66);
+    --hairline: rgb(255 255 255 / .12);
+    --fs-xl: 8cqw;
+    --fs-l: 2.6cqw;
+    --fs-m: 1.3cqw;
+    --fs-s: .92cqw;
+    --edge: 3.4cqw;
+    --ticker: 3.2cqw;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #08090b; color: var(--text); font-family: 'Manrope', 'Segoe UI', sans-serif; padding: 16px; display: flex; flex-direction: column; gap: 14px; align-items: center; }
+  h1 { font-size: 18px; font-weight: 600; max-width: 1400px; width: 100%; margin-top: 14px; }
+  h1 span { color: var(--muted); font-weight: 400; }
+  .stage {
+    position: relative; width: min(100%, 1400px); aspect-ratio: 16 / 9; container-type: inline-size; overflow: hidden;
+    background:
+      radial-gradient(70% 90% at 22% 40%, color-mix(in oklab, var(--accent) 34%, var(--tint)) 0%, transparent 70%),
+      linear-gradient(160deg, var(--tint) 0%, var(--tint-deep) 100%);
+  }
+  .photo { position: absolute; inset: var(--edge) auto var(--edge) var(--edge); width: 45cqw; border-radius: 1.8cqw;
+    background: linear-gradient(180deg, #2b1b4a, #b8486b 45%, #f29a5c 75%, #3a1d33 76%, #1b0f1f); box-shadow: 0 2cqw 5cqw rgb(0 0 0 / .5); }
+  .column { position: absolute; left: 51.6cqw; right: var(--edge); top: 2.6cqw; bottom: var(--edge); display: flex; flex-direction: column; gap: 1.2cqw; }
+  .has-ticker .photo { bottom: calc(var(--ticker) + 1.8cqw); }
+  .has-ticker .column { bottom: calc(var(--ticker) + 1.8cqw); }
+  .clock { font-size: var(--fs-xl); line-height: .92; letter-spacing: -.035em; }
+  .date { font-size: var(--fs-l); margin: -.2cqw 0 .2cqw; }
+  .card { border: 1px solid var(--hairline); border-radius: 1.4cqw; background: rgb(255 255 255 / .06); padding: 1.3cqw 1.7cqw; overflow: hidden; }
+  .weather { flex: none; display: flex; justify-content: space-between; align-items: center; font-size: var(--fs-m); }
+  .weather b { font-size: var(--fs-l); font-weight: 600; }
+  .muted { color: var(--muted); }
+  .agenda { flex: 1; min-height: 0; }
+  .day { display: grid; grid-template-columns: 5cqw 1fr; gap: .9cqw; padding: .8cqw 0; }
+  .day:first-child { padding-top: 0; }
+  .day + .day { border-top: 1px solid var(--hairline); }
+  .day-name { font-size: var(--fs-s); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding-top: .25cqw; }
+  .event { display: grid; grid-template-columns: 4.4cqw 1fr; gap: .9cqw; font-size: var(--fs-m); line-height: 1.55; }
+  .event span { color: var(--muted); }
+  .news { flex: none; font-size: var(--fs-m); line-height: 1.3; min-height: 6.6cqw; }
+  .news small { display: block; font-size: var(--fs-s); color: var(--muted); margin-top: .4cqw; }
+
+  .ticker { position: absolute; left: 0; right: 0; bottom: 0; height: var(--ticker); overflow: hidden; display: flex; align-items: center;
+    background: color-mix(in oklab, var(--tint-deep) 78%, transparent); border-top: 1px solid var(--hairline); font-size: var(--fs-m); white-space: nowrap; }
+  .ticker .source { color: var(--accent); font-size: var(--fs-s); font-weight: 600; margin-right: .8cqw; }
+  .marquee .track { display: flex; flex: none; animation: run 48s linear infinite; }
+  .marquee .track > span { padding-right: 4cqw; }
+  @keyframes run { to { transform: translateX(-50%); } }
+  .changing span.item { position: absolute; left: var(--edge); right: var(--edge); overflow: hidden; text-overflow: ellipsis; opacity: 0; animation: change 24s infinite; }
+  .changing span.item:nth-child(2) { animation-delay: 8s; }
+  .changing span.item:nth-child(3) { animation-delay: 16s; }
+  @keyframes change { 0%, 35%, 100% { opacity: 0; } 3%, 32% { opacity: 1; } }
+</style>
+</head>
+<body>
+<template id="events">
+  <div class="day"><div class="day-name">Dziś</div><div>
+    <div class="event"><span>17:30</span>Basen – dzieci</div>
+    <div class="event"><span>20:00</span>Kolacja u Ani</div></div></div>
+  <div class="day"><div class="day-name">Jutro</div><div>
+    <div class="event"><span>–</span>Urodziny babci</div>
+    <div class="event"><span>16:15</span>Dentysta</div></div></div>
+  <div class="day"><div class="day-name">Piątek</div><div>
+    <div class="event"><span>18:00</span>Zebranie w szkole</div>
+    <div class="event"><span>19:30</span>Trening</div></div></div>
+  <div class="day"><div class="day-name">Sobota</div><div>
+    <div class="event"><span>10:00</span>Jarmark na rynku</div></div></div>
+</template>
+<script>
+  const headlines = [
+    ['Serwis miejski', 'Nowa linia tramwajowa zacznie kursować od połowy grudnia'],
+    ['Serwis pogodowy', 'W środę pierwszy śnieg, drogowcy w gotowości'],
+    ['Kultura lokalna', 'Jarmark świąteczny na rynku rusza w piątek'],
+  ];
+  const item = ([source, title]) => `<span class="item"><span class="source">${source}</span>${title}</span>`;
+  const items = headlines.map(item).join('');
+  const marquee = items + items;
+  const variants = [
+    ['Now', 'headline card', '', ''],
+    ['A', 'scrolling ticker', 'has-ticker', `<div class="ticker marquee"><div class="track">${marquee}</div></div>`],
+    ['B', 'ticker with changing text', 'has-ticker', `<div class="ticker changing">${items}</div>`],
+  ];
+  for (const [name, description, kind, ticker] of variants) {
+    document.body.insertAdjacentHTML('beforeend', `
+      <h1>${name} <span>${description}</span></h1>
+      <div class="stage ${kind}">
+        <div class="photo"></div>
+        <div class="column">
+          <div class="clock">18:42</div>
+          <div class="date">Środa, 2 grudnia</div>
+          <div class="card weather"><b>3°</b><span>Przejaśnienia</span><span class="muted">Jutro 6° / 2°</span><span class="muted">Piątek 1° / -4°</span></div>
+          <div class="card agenda">${document.getElementById('events').innerHTML}</div>
+          ${ticker ? '' : `<div class="card news">${headlines[0][1]}<small>${headlines[0][0]} · 25 min temu</small></div>`}
+        </div>
+        ${ticker}
+      </div>`);
+  }
+</script>
+</body>
+</html>

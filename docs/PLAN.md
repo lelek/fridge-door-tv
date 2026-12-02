@@ -44,4 +44,5 @@ file from a USB stick (newer Android versions block access to the app's folder).
 - "Postcard from the world": one live webcam image from somewhere in the world; source to choose.
 - Let the TV switch off at night through HDMI-CEC instead of only dimming.
 - Skip weak photos (too small, almost black, screenshots); prepare the next photo in advance.
+- News as a ticker at the bottom of the screen, scrolling or with changing text, instead of the headline card, which leaves more room for the calendar; mockup in [design/news-ticker](../design/news-ticker/index.html).
 - Reload the page once a night; show tomorrow first in the evening.
