@@ -134,7 +134,7 @@ final class Dashboard {
         /**
          * Contents of a JSON file in the app's external files dir, or "{}". The page reads
          * config.json, then the menu's settings, then debug.json, which adb can push
-         * without touching the credentials in config.json.
+         * without touching config.json.
          */
         @JavascriptInterface
         public String config(String name) {

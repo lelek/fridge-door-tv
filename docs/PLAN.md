@@ -12,7 +12,7 @@ Requirements: [REQUIREMENTS.md](REQUIREMENTS.md).
 | 4 | Configuration page on the home network: on-demand Java server, QR with one-time code, phone form, city lookup | `feat/config-page` | Claude, test on the box |
 | 5 | Polish/English: string dictionary, Polish dates, 24-hour default | `feat/i18n` | Claude |
 | 6 | Night mode with manual hours, day/night brightness sliders | `feat/night-brightness` | Claude |
-| 7 | NWS alerts flag (off by default) | `feat/alerts-flag` | Claude |
+| 7 | Dropped: NWS alerts cover only the US (see REQUIREMENTS 7) | – | – |
 | 8 | 3-day forecast | `feat/3-day-forecast` | Claude |
 | 9 | Layouts: full photo, split, no photo; colours from the photo | `feat/layouts` | Claude |
 | 10 | RSS news | `feat/news` | Claude |

@@ -1,5 +1,7 @@
 'use strict';
 
+const DEMO_CITY = 'Warszawa';
+
 const DEMO_PHOTOS = [
   {
     url: 'demo/dusk.svg',

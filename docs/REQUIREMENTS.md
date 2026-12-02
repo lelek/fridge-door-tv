@@ -23,7 +23,7 @@ One good-looking kitchen TV screen: photos, clock, weather, calendar, news.
 4. Current weather and a forecast for today, tomorrow and the day after: icon, min/max, chance of rain (Open-Meteo).
 5. One Google calendar through its secret iCal address.
 6. News from RSS feeds, with a configurable list of feed URLs.
-7. US weather alerts (NWS) off by default.
+7. No weather alerts: the upstream US-only NWS alerts are removed.
 8. Elements shift slightly from time to time (kept from upstream).
 
 ## Brightness and night
@@ -47,7 +47,8 @@ One good-looking kitchen TV screen: photos, clock, weather, calendar, news.
     Rejected: the Google Photos Ambient API (open only to Google Photos Partner Program members:
     a personal project gets `403 PERMISSION_DENIED`) and the Picker API (its scope is refused for
     the TV sign-in flow: `invalid_scope`, and a web sign-in would need a redirect page on the internet).
-16. Fallback source: a folder on the box, so the screen is never empty.
+16. Second source: a folder on the box filled over ADB. With no photos at all the screen uses the no-photo layout;
+    no photos are fetched from the internet (the upstream Bing photo of the day and Unsplash are removed).
 17. Photos stored on the TV scaled so the shorter side still covers 1920×1080 (longer side at most 3840), up to 3000 of them while at least 2 GB of storage stays free.
 18. No Amazon Photos (no API, Amazon blocks automated access) and no browser emulation.
 

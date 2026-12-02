@@ -6,8 +6,6 @@ const STRINGS = {
   pl: {
     today: 'Dziś',
     tomorrow: 'Jutro',
-    calendar: 'Kalendarz',
-    news: 'Wiadomości',
     feelsLike: 'Odczuwalna',
     nothingPlanned: 'Nic w planach',
     allDay: 'cały dzień',
@@ -56,8 +54,6 @@ const STRINGS = {
   en: {
     today: 'Today',
     tomorrow: 'Tomorrow',
-    calendar: 'Calendar',
-    news: 'News',
     feelsLike: 'Feels like',
     nothingPlanned: 'Nothing planned',
     allDay: 'all day',

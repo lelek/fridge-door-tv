@@ -25,7 +25,6 @@ const VISIBLE_HEADLINES = 1;
 const HEADLINES_PER_FEED = 10;
 const HEADLINE_FADE_MS = 600;
 const SOON_MINUTES = 180;
-const BING_TTL = 6 * 3600000;
 const LAYOUT_FADE_MS = 800;
 const EVENING_HOUR = 20;
 const AGENDA_DAYS = 7;
@@ -85,6 +84,7 @@ const ICONS = {
   rain: `<path d="${CLOUD_HIGH}"/><path d="M9 17l-1 3M13 17l-1 3M17 17l-1 3"/>`,
   snow: `<path d="${CLOUD_HIGH}"/><path d="M9 18h.01M13 18h.01M17 18h.01M11 21h.01M15 21h.01" stroke-width="2.6"/>`,
   storm: `<path d="${CLOUD_HIGH}"/><path d="M13 14l-2.5 4h3L11 22"/>`,
+  place: '<path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
   sunrise: '<path d="M4 18h16M7 18a5 5 0 0 1 10 0"/><path d="M12 3v5M9.5 5.5L12 3l2.5 2.5"/>',
   sunset: '<path d="M4 18h16M7 18a5 5 0 0 1 10 0"/><path d="M12 8V3M9.5 5.5L12 8l2.5-2.5"/>',
   news: '<path d="M5 5h11v14H7a2 2 0 0 1-2-2V5zM16 9h3v8a2 2 0 0 1-2 2h-1M8 9h5M8 12h5M8 15h3"/>',
@@ -108,10 +108,38 @@ const formatTime = date => date.toLocaleTimeString(i18n.locale, CFG.clock24
   ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
   : { hour: 'numeric', minute: '2-digit' });
 
+const inkCanvas = document.createElement('canvas').getContext('2d');
+
+function inkMargins(element) {
+  const style = getComputedStyle(element);
+  inkCanvas.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  inkCanvas.letterSpacing = style.letterSpacing;
+  const metrics = inkCanvas.measureText(element.textContent);
+  return { left: metrics.actualBoundingBoxLeft, right: metrics.actualBoundingBoxRight - metrics.width };
+}
+
+function alignInk(element) {
+  const { left, right } = inkMargins(element);
+  const alignment = getComputedStyle(element).textAlign;
+  element.style.marginLeft = alignment === 'left' || alignment === 'start' ? `${left}px` : '';
+  element.style.marginRight = alignment === 'right' ? `${right}px` : '';
+}
+
+function alignTimeInk() {
+  alignInk($('clock'));
+  alignInk($('date'));
+}
+
+function setText(element, text) {
+  if (element.textContent === text) return;
+  element.textContent = text;
+  alignInk(element);
+}
+
 function renderClock() {
   const now = new Date();
-  $('clock').textContent = formatTime(now).replace(/\s?[AP]M$/, '');
-  $('date').textContent = now.toLocaleDateString(i18n.locale, { weekday: 'long', day: 'numeric', month: 'long' });
+  setText($('clock'), formatTime(now).replace(/\s?[AP]M$/, ''));
+  setText($('date'), now.toLocaleDateString(i18n.locale, { weekday: 'long', day: 'numeric', month: 'long' }));
 }
 
 function dayLabel(offset) {
@@ -155,7 +183,9 @@ function renderWeather(weather) {
 function skyLine(daily) {
   const sunrise = new Date(daily.sunrise[0]), sunset = new Date(daily.sunset[0]);
   const moon = moonPhase(new Date());
-  return `<span class="sky-item">${icon('sunrise')}${formatTime(sunrise)}</span>` +
+  const city = DEMO ? DEMO_CITY : CFG.city;
+  return (city ? `<span class="sky-item">${icon('place')}${escapeHtml(city)}</span>` : '') +
+    `<span class="sky-item">${icon('sunrise')}${formatTime(sunrise)}</span>` +
     `<span class="sky-item">${icon('sunset')}${formatTime(sunset)}</span>` +
     `<span class="sky-item">${moonIcon(moon.fraction)}${escapeHtml(t(moon.name))}</span>`;
 }
@@ -370,33 +400,14 @@ function shuffle(items) {
   return items;
 }
 
-async function bingPhotos() {
-  const cached = store.get('photos:bing');
-  if (cached && Date.now() - cached.at < BING_TTL) return cached.list;
-  const json = JSON.parse(await get(`https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8&mkt=${i18n.locale}`));
-  const list = json.images.map(image => ({
-    url: 'https://www.bing.com' + image.urlbase + '_1920x1080.jpg',
-    caption: (image.copyright || '').replace(/\s*\(©.*\)\s*$/, ''),
-  }));
-  store.set('photos:bing', { at: Date.now(), list });
-  return list;
-}
-
-async function refreshPhotoList() {
+function refreshPhotoList() {
   if (DEMO) {
     photoList = DEMO_PHOTOS;
-    return;
-  }
-  const local = JSON.parse(Android.localPhotos()).map(url => ({ url, caption: '' }));
-  if (local.length) {
+  } else {
+    const local = JSON.parse(Android.localPhotos()).map(url => ({ url }));
     if (local.length !== photoList.length) photoList = shuffle(local);
-    return;
   }
-  try {
-    photoList = await bingPhotos();
-  } catch (e) {
-    console.log('photos failed: ' + e.message.slice(0, 200));
-  }
+  refreshPhotolessLayout();
 }
 
 async function preparePhoto(photo) {
@@ -464,6 +475,7 @@ function setLayout(layout, mirrored) {
   document.body.classList.toggle('is-mirrored', mirrored);
   shownLayout = layout;
   shownMirrored = mirrored;
+  alignTimeInk();
   fitCards();
 }
 
@@ -477,7 +489,6 @@ async function presentPhoto({ photo, prepared }) {
   }
   crossfadeTo(prepared, switching);
   applyPalette(prepared);
-  $('photo-caption').textContent = photo.caption;
   if (switching) document.body.classList.remove('is-switching');
 }
 
@@ -499,7 +510,9 @@ async function showNextPhoto() {
 }
 
 function refreshPhotolessLayout() {
-  if (CFG.layout === 'none' && mirroredNow() !== shownMirrored) setLayout('none', mirroredNow());
+  const photoless = CFG.layout === 'none' || !photoList.length;
+  const shownPhotoless = document.body.classList.contains('layout-none');
+  if (photoless && (!shownPhotoless || mirroredNow() !== shownMirrored)) setLayout('none', mirroredNow());
 }
 
 const minutesOf = time => {
@@ -535,6 +548,7 @@ function applyNight() {
   const night = isNight();
   const wasNight = document.body.classList.contains('night');
   document.body.classList.toggle('night', night);
+  if (wasNight !== night) alignTimeInk();
   $('dimmer').style.opacity = 1 - brightness(night) / 100;
   if (isAndroid) Android.keepAwake(!night || CFG.nightScreen === 'clock');
   if (wasNight && !night) showNextPhoto();
@@ -589,14 +603,14 @@ const MENU = [
   { key: 'language', label: t('language'), options: [['pl', 'Polski'], ['en', 'English']] },
   { key: 'units', label: t('temperature'), options: [['C', '°C'], ['F', '°F']] },
   { key: 'clock24', label: t('clock'), options: [[true, t('clock24')], [false, t('clock12')]] },
-  { key: 'photoSeconds', label: t('photoInterval'), options: [30, 60, 120, 300].map(secondsOption) },
+  { key: 'photoSeconds', label: t('photoInterval'), options: [30, 60, 120, 300].map(secondsOption), stops: true },
   { key: 'night', label: t('nightMode'), options: [[true, t('on')], [false, t('off')]] },
   { key: 'nightScreen', label: t('nightScreen'), options: [['off', t('nightScreenOff')], ['clock', t('nightScreenClock')]] },
   { key: 'nightFrom', label: t('nightFrom'), options: QUARTER_HOURS },
   { key: 'nightUntil', label: t('nightUntil'), options: QUARTER_HOURS },
-  { key: 'brightnessDay', label: t('brightnessDay'), options: percentOptions([100, 90, 80, 70, 60, 50, 40]) },
-  { key: 'brightnessDark', label: t('brightnessDark'), options: percentOptions([100, 90, 80, 70, 60, 50, 40, 30]) },
-  { key: 'brightnessNight', label: t('brightnessNight'), options: percentOptions([60, 50, 40, 30, 20, 10]) },
+  { key: 'brightnessDay', label: t('brightnessDay'), options: percentOptions([40, 50, 60, 70, 80, 90, 100]), stops: true },
+  { key: 'brightnessDark', label: t('brightnessDark'), options: percentOptions([30, 40, 50, 60, 70, 80, 90, 100]), stops: true },
+  { key: 'brightnessNight', label: t('brightnessNight'), options: percentOptions([10, 20, 30, 40, 50, 60]), stops: true },
   ...(isAndroid ? [{ label: t('configPage'), action: openConfigPage, value: t('open') }] : []),
 ];
 
@@ -631,7 +645,9 @@ function changeSelectedValue(direction) {
   const row = MENU[selectedRow];
   if (row.action) return;
   const index = Math.max(0, row.options.findIndex(([value]) => value === draft[row.key]));
-  draft[row.key] = row.options[(index + direction + row.options.length) % row.options.length][0];
+  const count = row.options.length;
+  const next = row.stops ? Math.min(count - 1, Math.max(0, index + direction)) : (index + direction + count) % count;
+  draft[row.key] = row.options[next][0];
   drawMenu();
 }
 
@@ -717,13 +733,15 @@ function start() {
   setLayout(CFG.layout === 'auto' ? 'split' : CFG.layout, mirroredNow());
   applyNight();
   renderClock();
+  document.fonts.ready.then(alignTimeInk);
   renderWeather(store.get('weather'));
   const cachedCalendars = store.get('ics');
   if (cachedCalendars) calendarEvents = cachedCalendars.flatMap(parseIcs);
   renderAgenda();
   if (!isAndroid || Android.interactive()) setUpRemote();
 
-  refreshPhotoList().then(showNextPhoto);
+  refreshPhotoList();
+  showNextPhoto();
   loadWeather();
   loadCalendar();
   loadNews();
