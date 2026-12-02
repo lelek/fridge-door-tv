@@ -20,6 +20,18 @@ public class PreviewActivity extends Activity {
         setContentView(web);
     }
 
+    @Override
+    protected void onStart() {
+        super.onStart();
+        PhoneServer.dashboardShown(this, this);
+    }
+
+    @Override
+    protected void onStop() {
+        PhoneServer.dashboardHidden(this, this);
+        super.onStop();
+    }
+
     /** Back closes the menu if it is open, and only otherwise leaves the app. */
     @Override
     public void onBackPressed() {

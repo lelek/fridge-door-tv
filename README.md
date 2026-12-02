@@ -12,7 +12,7 @@ It works as an app started from the remote and as the TV's screensaver.
 - Layouts: full-screen photo, photo as a half-screen tile, or no photo; automatic mode picks
   the tile for faces and portraits and mirrors the layout every hour.
 - Colours that adapt to the photo on screen.
-- Photos sent from your phone on the configuration page (the phone's picker also offers Google Photos on Android).
+- Photos sent from your phone on a page at a fixed home-network address (the phone's picker also offers Google Photos on Android).
 - Weather now and for three days, with sunrise, sunset and moon phase ([Open-Meteo](https://open-meteo.com), no key).
 - A Google calendar through its secret iCal address.
 - News from RSS feeds.
@@ -55,7 +55,9 @@ adb connect <tv-ip>:<port>
 ```
 
 Then open Fridge Door from the apps row, press OK for settings and choose
-"Set up from phone": scan the QR code and enter the city, the iCal address, RSS feeds and photos.
+"Set up from phone": scan the QR code and enter the city, the iCal address and RSS feeds.
+For photos choose "Connect a phone", scan the QR code and bookmark the page. Reserve the TV's IP address in
+the router, or the bookmark stops working when the address changes.
 
 To go back to the TV's own screensaver:
 

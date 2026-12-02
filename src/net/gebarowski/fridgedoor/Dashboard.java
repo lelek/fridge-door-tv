@@ -86,15 +86,30 @@ final class Dashboard {
         @JavascriptInterface
         public String startConfigPage() {
             try {
-                return ConfigServer.start(ctx, new ConfigPageListener(this)).toString();
+                return PhoneServer.openConfig(ctx, new ConfigPageListener(this)).toString();
+            } catch (Exception e) {
+                return JSONObject.quote(String.valueOf(e)).replaceFirst("^", "{\"error\":") + "}";
+            }
+        }
+
+        /** Opens the screen that connects a phone for adding photos; returns {url, qr} or {error}. */
+        @JavascriptInterface
+        public String startPairing() {
+            try {
+                return PhoneServer.openPairing(ctx, () -> callPage("window.__phonePaired && window.__phonePaired()")).toString();
             } catch (Exception e) {
                 return JSONObject.quote(String.valueOf(e)).replaceFirst("^", "{\"error\":") + "}";
             }
         }
 
         @JavascriptInterface
+        public void disconnectPhones() {
+            PairedPhones.forgetAll(ctx);
+        }
+
+        @JavascriptInterface
         public void stopConfigPage() {
-            ConfigServer.stop();
+            PhoneServer.closeScreens();
         }
 
         private void callPage(String js) {
@@ -106,7 +121,7 @@ final class Dashboard {
             web.post(web::reload);
         }
 
-        private static final class ConfigPageListener implements ConfigServer.Listener {
+        private static final class ConfigPageListener implements ConfigSession.Listener {
             private final Bridge bridge;
 
             ConfigPageListener(Bridge bridge) {
@@ -129,6 +144,7 @@ final class Dashboard {
         @JavascriptInterface
         public void saveSettings(String json) {
             prefs.edit().putString("json", json).apply();
+            PhoneServer.settingsChanged(ctx);
         }
 
         /**

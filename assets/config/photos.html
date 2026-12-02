@@ -1,0 +1,105 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fridge Door</title>
+<link rel="stylesheet" href="/phone.css">
+</head>
+<body>
+<main>
+  <h1>Fridge Door</h1>
+  <p class="status error" id="connection"></p>
+
+  <section id="photos-section" hidden>
+    <h2 data-text="photosTitle"></h2>
+    <p class="note" id="photo-count"></p>
+    <div class="photo-actions">
+      <button type="button" id="add-photos" data-text="addPhotos"></button>
+    </div>
+    <input type="file" id="photo-files" accept="image/*,application/octet-stream" multiple hidden>
+    <p class="note" data-text="photosHint"></p>
+    <p class="note" data-text="bookmarkHint"></p>
+    <div class="progress" id="upload-progress" hidden><span id="upload-bar"></span></div>
+    <p class="status" id="photo-status"></p>
+    <p class="note" id="upload-detail"></p>
+    <div class="photos" id="photos"></div>
+  </section>
+</main>
+
+<script src="/photos.js"></script>
+<script>
+'use strict';
+
+const PAGE_TEXT = {
+  pl: {
+    bookmarkHint: 'Dodaj tę stronę do zakładek. Działa, gdy Fridge Door jest na ekranie telewizora. Usuwanie zdjęć: ustawienia TV → „Konfiguracja z telefonu”.',
+    notConnected: 'Ten telefon nie jest połączony. Na telewizorze otwórz ustawienia Fridge Door, wybierz „Połącz telefon” i zeskanuj kod.',
+    tvAway: 'Telewizor nie odpowiada. Uruchom na nim Fridge Door i sprawdź, czy telefon jest w domowym Wi-Fi.',
+  },
+  en: {
+    bookmarkHint: 'Bookmark this page. It works while Fridge Door is on the TV screen. To delete photos: TV settings → "Set up from phone".',
+    notConnected: 'This phone is not connected. On the TV, open Fridge Door settings, choose "Connect a phone" and scan the code.',
+    tvAway: 'The TV does not answer. Start Fridge Door on it and check that the phone is on the home Wi-Fi.',
+  },
+};
+
+const TOKEN_KEY = 'fridge-door-token';
+const text = Object.assign({}, PHOTO_TEXT[LANGUAGE], PAGE_TEXT[LANGUAGE]);
+let token = storedToken();
+let connected = false;
+
+function storedToken() {
+  try {
+    return localStorage.getItem(TOKEN_KEY) || '';
+  } catch (e) {
+    return '';
+  }
+}
+
+function keepToken(newToken) {
+  token = newToken;
+  try {
+    localStorage.setItem(TOKEN_KEY, newToken);
+  } catch (e) {
+    console.log(`token not stored: ${e.message}`);
+  }
+}
+
+function showProblem(problem) {
+  connected = false;
+  $('photos-section').hidden = true;
+  $('connection').textContent = problem instanceof Refused ? text.notConnected : text.tvAway;
+}
+
+const section = photoSection({ headers: () => ({ 'X-Token': token }), canDelete: false, onRefused: showProblem });
+
+async function pairFromLink() {
+  const key = new URLSearchParams(location.hash.slice(1)).get('pair');
+  if (!key) return;
+  const response = await tvRequest('POST', '/api/pair', { 'X-Pair': key, 'X-Token': token });
+  history.replaceState(null, '', location.pathname);
+  keepToken((await readJson(response)).token);
+}
+
+async function connect() {
+  try {
+    await pairFromLink().catch(e => { if (!(e instanceof Refused && token)) throw e; });
+    await section.load();
+    connected = true;
+    $('connection').textContent = '';
+    $('photos-section').hidden = false;
+  } catch (e) {
+    showProblem(e);
+  }
+}
+
+applyTexts(text);
+window.addEventListener('hashchange', connect);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && !connected && !section.isSending()) connect();
+});
+connect();
+</script>
+</body>
+</html>

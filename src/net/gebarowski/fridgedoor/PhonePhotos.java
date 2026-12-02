@@ -50,7 +50,9 @@ final class PhonePhotos {
             "heic", "heix", "heim", "heis", "hevc", "hevx", "hevm", "hevs", "mif1", "msf1"));
     private static final Pattern NAME = Pattern.compile("[0-9a-f]{8,40}\\.jpg");
     private static final String TAG = "FridgeDoor";
+    private static final String UPLOAD_SUFFIX = ".upload";
     private static final String QUEUED_SUFFIX = ".queued";
+    private static boolean abandonedUploadsDiscarded;
 
     /**
      * Photos are scaled one at a time on a background thread, so the phone can send the next one
@@ -65,6 +67,12 @@ final class PhonePhotos {
     static final class FullException extends IOException {
         FullException() {
             super("photo limit reached");
+        }
+    }
+
+    static final class NotAPhotoException extends IOException {
+        NotAPhotoException(String message) {
+            super(message);
         }
     }
 
@@ -91,17 +99,25 @@ final class PhonePhotos {
 
     /** Streams an upload of the given length into a cache file, never holding it in memory. */
     File receive(InputStream in, int length) throws IOException {
-        File upload = cacheFile("phone-photo-upload.part");
-        byte[] buffer = new byte[65536];
+        File upload = File.createTempFile("phone-photo-", UPLOAD_SUFFIX, context.getCacheDir());
+        boolean complete = false;
         try (OutputStream out = new FileOutputStream(upload)) {
-            for (int left = length; left > 0; ) {
-                int n = in.read(buffer, 0, Math.min(buffer.length, left));
-                if (n < 0) throw new IOException("upload cut short");
-                out.write(buffer, 0, n);
-                left -= n;
-            }
+            copy(in, out, length);
+            complete = true;
+        } finally {
+            if (!complete) upload.delete();
         }
         return upload;
+    }
+
+    private static void copy(InputStream in, OutputStream out, int length) throws IOException {
+        byte[] buffer = new byte[65536];
+        for (int left = length; left > 0; ) {
+            int n = in.read(buffer, 0, Math.min(buffer.length, left));
+            if (n < 0) throw new IOException("upload cut short");
+            out.write(buffer, 0, n);
+            left -= n;
+        }
     }
 
     boolean hasRoom() {
@@ -118,7 +134,10 @@ final class PhonePhotos {
             if (!hasRoom()) throw new FullException();
             requireJpegOrHeic(upload);
             queuePlaces.acquire();
-            queued.add(name);
+            if (!queued.add(name)) {
+                queuePlaces.release();
+                return false;
+            }
             File waiting = cacheFile(name + QUEUED_SUFFIX);
             if (!upload.renameTo(waiting)) {
                 release(name);
@@ -131,9 +150,11 @@ final class PhonePhotos {
         }
     }
 
-    /** Leftovers of an app that stopped while photos were queued. */
+    /** Leftovers of an app that stopped while photos were received or queued; only the first call in a process can find any. */
     void discardAbandonedUploads() {
-        File[] leftovers = context.getCacheDir().listFiles((dir, file) -> file.endsWith(QUEUED_SUFFIX) && !queued.contains(file.replace(QUEUED_SUFFIX, "")));
+        if (abandonedUploadsDiscarded) return;
+        abandonedUploadsDiscarded = true;
+        File[] leftovers = context.getCacheDir().listFiles((dir, file) -> file.endsWith(UPLOAD_SUFFIX) || file.endsWith(QUEUED_SUFFIX));
         if (leftovers != null) for (File leftover : leftovers) leftover.delete();
     }
 
@@ -222,9 +243,9 @@ final class PhonePhotos {
         try (DataInputStream in = new DataInputStream(new FileInputStream(file))) {
             in.readFully(head);
         } catch (IOException tooShort) {
-            throw new IOException("not a photo", tooShort);
+            throw new NotAPhotoException("not a photo");
         }
-        if (!isJpeg(head) && !isHeic(head)) throw new IOException("only JPEG and HEIC photos are accepted");
+        if (!isJpeg(head) && !isHeic(head)) throw new NotAPhotoException("only JPEG and HEIC photos are accepted");
     }
 
     private static boolean isJpeg(byte[] head) {

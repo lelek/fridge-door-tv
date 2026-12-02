@@ -10,6 +10,7 @@ const DEFAULTS = {
   language: 'pl',
   layout: 'auto',
   photoSeconds: 60,
+  photoAdding: false,
   night: true,
   nightScreen: 'off',
   nightFrom: '23:00',
@@ -383,7 +384,9 @@ async function loadNews() {
 }
 
 let photoList = [];
-let photoIndex = 0;
+let photoPosition = -1;
+const skippedPhotos = new Set();
+let photoTimer = null;
 let visibleLayer = 0;
 let showingPhoto = false;
 let upcomingPhoto = null;
@@ -401,13 +404,39 @@ function shuffle(items) {
 }
 
 function refreshPhotoList() {
-  if (DEMO) {
-    photoList = DEMO_PHOTOS;
-  } else {
-    const local = JSON.parse(Android.localPhotos()).map(url => ({ url }));
-    if (local.length !== photoList.length) photoList = shuffle(local);
-  }
+  if (DEMO) photoList = DEMO_PHOTOS;
+  else updatePhotoList(JSON.parse(Android.localPhotos()));
   refreshPhotolessLayout();
+}
+
+function updatePhotoList(urls) {
+  const stored = new Set(urls);
+  const listed = new Set(photoList.map(photo => photo.url));
+  const removed = photoList.filter(photo => !stored.has(photo.url));
+  const added = urls.filter(url => !listed.has(url) && !skippedPhotos.has(url));
+  if (!removed.length && !added.length) return;
+  removed.forEach(removePhoto);
+  added.forEach(url => insertAfterShownPhoto({ url }));
+  upcomingPhoto = null;
+}
+
+function insertAfterShownPhoto(photo) {
+  const first = photoPosition + 1;
+  const places = photoList.length - first + 1;
+  photoList.splice(first + Math.floor(Math.random() * places), 0, photo);
+}
+
+function removePhoto(photo) {
+  const index = photoList.indexOf(photo);
+  if (index < 0) return;
+  photoList = photoList.filter(candidate => candidate !== photo);
+  if (index <= photoPosition) photoPosition--;
+}
+
+function reshuffleKeepingShownPhotoFirst() {
+  const shown = photoList[photoPosition];
+  photoList = [shown, ...shuffle(photoList.filter(photo => photo !== shown))];
+  photoPosition = 0;
 }
 
 async function preparePhoto(photo) {
@@ -424,20 +453,28 @@ function loadImage(src) {
   });
 }
 
-async function prepareNextPhoto() {
+function photoBeside(direction) {
+  if (direction > 0 && photoPosition === photoList.length - 1) reshuffleKeepingShownPhotoFirst();
+  const start = Math.max(photoPosition, direction > 0 ? -1 : 0);
+  return photoList[(start + direction + photoList.length) % photoList.length];
+}
+
+async function preparePhotoBeside(direction) {
   while (photoList.length) {
-    const photo = photoList[photoIndex++ % photoList.length];
+    const photo = photoBeside(direction);
     try {
       const prepared = await preparePhoto(photo);
       if (prepared.skip) {
         console.log(`photo skipped (${prepared.reason}): ${photo.url}`);
-        photoList = photoList.filter(candidate => candidate !== photo);
+        skippedPhotos.add(photo.url);
+        removePhoto(photo);
         continue;
       }
       await loadImage(prepared.src);
       return { photo, prepared };
     } catch (e) {
       console.log('photo failed: ' + photo.url + ' ' + (e && e.message || e));
+      removePhoto(photo);
       return null;
     }
   }
@@ -492,22 +529,39 @@ async function presentPhoto({ photo, prepared }) {
   if (switching) document.body.classList.remove('is-switching');
 }
 
-async function showNextPhoto() {
-  if (!photoList.length || showingPhoto || isNight() || CFG.layout === 'none') return;
+const photosOnScreen = () => photoList.length > 0 && !isNight() && CFG.layout !== 'none';
+
+async function showPhoto(direction) {
+  if (!photosOnScreen() || showingPhoto) return;
   showingPhoto = true;
   try {
-    const next = await (upcomingPhoto || prepareNextPhoto());
+    const next = await (direction > 0 && upcomingPhoto || preparePhotoBeside(direction));
     upcomingPhoto = null;
     if (!next) {
       if (!document.querySelector('.photo.is-visible')) setTimeout(showNextPhoto, 15000);
       return;
     }
+    photoPosition = photoList.indexOf(next.photo);
     await presentPhoto(next);
-    upcomingPhoto = prepareNextPhoto();
+    upcomingPhoto = preparePhotoBeside(1);
   } finally {
     showingPhoto = false;
+    restartPhotoTimer();
   }
 }
+
+const showNextPhoto = () => showPhoto(1);
+
+function restartPhotoTimer() {
+  clearInterval(photoTimer);
+  photoTimer = setInterval(showNextPhoto, CFG.photoSeconds * 1000);
+}
+
+window.__turnPhoto = direction => {
+  if (!photosOnScreen()) return false;
+  showPhoto(direction);
+  return true;
+};
 
 function refreshPhotolessLayout() {
   const photoless = CFG.layout === 'none' || !photoList.length;
@@ -603,7 +657,7 @@ const MENU = [
   { key: 'language', label: t('language'), options: [['pl', 'Polski'], ['en', 'English']] },
   { key: 'units', label: t('temperature'), options: [['C', '°C'], ['F', '°F']] },
   { key: 'clock24', label: t('clock'), options: [[true, t('clock24')], [false, t('clock12')]] },
-  { key: 'photoSeconds', label: t('photoInterval'), options: [30, 60, 120, 300].map(secondsOption), stops: true },
+  { key: 'photoSeconds', label: t('photoInterval'), options: [15, 30, 60, 120, 300].map(secondsOption), stops: true },
   { key: 'night', label: t('nightMode'), options: [[true, t('on')], [false, t('off')]] },
   { key: 'nightScreen', label: t('nightScreen'), options: [['off', t('nightScreenOff')], ['clock', t('nightScreenClock')]] },
   { key: 'nightFrom', label: t('nightFrom'), options: QUARTER_HOURS },
@@ -611,7 +665,12 @@ const MENU = [
   { key: 'brightnessDay', label: t('brightnessDay'), options: percentOptions([40, 50, 60, 70, 80, 90, 100]), stops: true },
   { key: 'brightnessDark', label: t('brightnessDark'), options: percentOptions([30, 40, 50, 60, 70, 80, 90, 100]), stops: true },
   { key: 'brightnessNight', label: t('brightnessNight'), options: percentOptions([10, 20, 30, 40, 50, 60]), stops: true },
-  ...(isAndroid ? [{ label: t('configPage'), action: openConfigPage, value: t('open') }] : []),
+  ...(isAndroid ? [
+    { key: 'photoAdding', label: t('photoAdding'), options: [[true, t('photoAddingOn')], [false, t('photoAddingOff')]] },
+    { label: t('connectPhone'), action: openPairing, value: t('open') },
+    { label: t('disconnectPhones'), action: disconnectPhones, value: t('disconnect') },
+    { label: t('configPage'), action: openConfigPage, value: t('open') },
+  ] : []),
 ];
 
 let selectedRow = 0;
@@ -678,15 +737,29 @@ function qrSvg(rows) {
 }
 
 function openConfigPage() {
-  const page = JSON.parse(Android.startConfigPage());
+  showPhonePage(JSON.parse(Android.startConfigPage()), t('configPage'), t('configScan'), t('configHint'));
+}
+
+function openPairing() {
+  saveSettings({ photoAdding: true });
+  CFG.photoAdding = true;
+  showPhonePage(JSON.parse(Android.startPairing()), t('photoAdding'), t('pairingScan'), t('pairingHint'));
+}
+
+function disconnectPhones() {
+  Android.disconnectPhones();
+  MENU[selectedRow].value = t('disconnected');
+}
+
+function showPhonePage(page, title, scan, hint) {
   $('menu').hidden = true;
-  $('config-title').textContent = t('configPage');
-  $('config-scan').textContent = page.error ? page.error : t('configScan');
+  $('config-title').textContent = title;
+  $('config-scan').textContent = page.error ? page.error : scan;
   $('config-qr').innerHTML = page.qr ? qrSvg(page.qr) : '';
   $('config-url').textContent = page.url || '';
   $('config-code-label').textContent = page.code ? t('configCode') : '';
   $('config-code').textContent = page.code || '';
-  $('config-hint').textContent = t('configHint');
+  $('config-hint').textContent = hint;
   $('config-page').hidden = false;
 }
 
@@ -696,6 +769,18 @@ function closeConfigPage() {
 }
 
 window.__configClosed = () => { $('config-page').hidden = true; };
+
+window.__phonePaired = () => {
+  window.__configClosed();
+  showHint(t('phonePaired'));
+};
+
+function showHint(message) {
+  $('hint').textContent = message;
+  $('hint').style.opacity = 1;
+  $('hint').hidden = false;
+  setTimeout(() => { $('hint').style.opacity = 0; }, 6000);
+}
 
 function handleMenuKey(event) {
   const key = event.key;
@@ -717,15 +802,15 @@ function setUpRemote() {
       return;
     }
     if (!$('menu').hidden) return handleMenuKey(event);
+    if (event.key === 'ArrowLeft') window.__turnPhoto(-1);
+    if (event.key === 'ArrowRight') window.__turnPhoto(1);
     if (event.key === 'Enter' || event.key === 'ContextMenu') {
       openMenu();
       event.preventDefault();
     }
   });
   if (location.hash === '#settings') return openMenu();
-  $('hint').textContent = t('settingsHint');
-  $('hint').hidden = false;
-  setTimeout(() => { $('hint').style.opacity = 0; }, 6000);
+  showHint(t('settingsHint'));
 }
 
 function start() {
@@ -748,7 +833,7 @@ function start() {
 
   setInterval(renderClock, 1000);
   setInterval(() => { renderAgenda(); applyNight(); refreshPhotolessLayout(); }, 60 * 1000);
-  setInterval(showNextPhoto, CFG.photoSeconds * 1000);
+  restartPhotoTimer();
   setInterval(shiftUi, 5 * 60 * 1000);
   setInterval(refreshPhotoList, 10 * 60 * 1000);
   setInterval(loadWeather, 15 * 60 * 1000);

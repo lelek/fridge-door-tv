@@ -36,13 +36,19 @@ One good-looking kitchen TV screen: photos, clock, weather, calendar, news.
 
 12. Manual – started with the remote from the apps row.
 13. Automatic – screensaver after inactivity.
-14. In the screensaver: OK opens settings, any other key ends it.
+14. In the screensaver: OK opens settings, left and right show the previous and the next photo, any other key ends it. Left and right do the same in the app.
 
 ## Photos
 
-15. Main source: **photos sent from a phone** on the configuration page. The phone's system picker offers
-    local photos and, on Android, Google Photos; the phone scales each photo before sending.
-    The page shows thumbnails of the photos on the TV and deletes one or all of them.
+15. Main source: **photos sent from a phone** on a photo page at a fixed address on the home network. The phone's
+    system picker offers local photos and, on Android, Google Photos; the phone scales each photo before sending,
+    and more photos can be picked while others are being sent.
+    - Switched on in the TV menu; then up without expiring while Fridge Door is on screen.
+    - A phone is connected once, by scanning a QR code with a key that works once and only while it is on screen.
+      The phone then keeps a random 128-bit token, the TV only its SHA-256; a menu row disconnects all phones.
+    - A connected phone may only see and add photos. Deleting them needs the code of the configuration page.
+    - Only private IPv4 addresses, only requests addressed to the TV's own address, a deadline for every request.
+    - Plain HTTP on the LAN is accepted: someone who captures a token can see and add photos, nothing else.
     No Google account, token or cloud project is involved.
     Rejected: the Google Photos Ambient API (open only to Google Photos Partner Program members:
     a personal project gets `403 PERMISSION_DENIED`) and the Picker API (its scope is refused for
@@ -50,6 +56,7 @@ One good-looking kitchen TV screen: photos, clock, weather, calendar, news.
 16. Second source: a folder on the box filled over ADB. With no photos at all the screen uses the no-photo layout;
     no photos are fetched from the internet (the upstream Bing photo of the day and Unsplash are removed).
 17. Photos stored on the TV scaled so the shorter side still covers 1920×1080 (longer side at most 3840), up to 3000 of them while at least 2 GB of storage stays free.
+    Photos are shown in a random order, newly drawn at every start and after every full pass, without remembering what was shown before.
 18. No Amazon Photos (no API, Amazon blocks automated access) and no browser emulation.
 
 ## Configuration
