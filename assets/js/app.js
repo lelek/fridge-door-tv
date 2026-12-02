@@ -772,6 +772,7 @@ window.__configClosed = () => { $('config-page').hidden = true; };
 
 window.__phonePaired = () => {
   window.__configClosed();
+  MENU.find(row => row.action === disconnectPhones).value = t('disconnect');
   showHint(t('phonePaired'));
 };
 
